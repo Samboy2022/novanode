@@ -8,7 +8,7 @@
  * - Usage is capped by `budgetBytes` (`ENOSPC` with the `ERR_MEMORY_BUDGET` hint, no partial write)
  *   and `memory-pressure` fires once when usage reaches 80 %, re-arming below 70 % (S2.4).
  */
-import { MEMORY_PRESSURE_RATIO } from '../shared/constants';
+import { DEFAULT_BUDGET_MB, MAX_BUDGET_MB, MEMORY_PRESSURE_RATIO } from '../shared/constants';
 import { ERROR_CATALOGUE, systemError, type SystemError } from '../shared/errors';
 import type { Logger } from '../shared/logger';
 import type { VfsOp } from '../shared/vfs-types';
@@ -95,6 +95,16 @@ export const PRESSURE_REARM_RATIO = 0.7;
 const SHIMS = ['node', 'npm', 'npx', 'sh'];
 const DEVICES = ['null', 'stdin', 'stdout', 'stderr', 'urandom'];
 
+/**
+ * Converts the `memoryBudgetMb` boot option to bytes: default 512 MiB, never above 2,048 MiB
+ * (business rule 02 §7.9). Invalid values throw a `RangeError` naming the option.
+ */
+export function budgetBytesFromMb(mb: number = DEFAULT_BUDGET_MB): number {
+  if (!Number.isFinite(mb) || mb <= 0) throw new RangeError(`memoryBudgetMb must be a positive number, got ${String(mb)}`);
+  if (mb > MAX_BUDGET_MB) throw new RangeError(`memoryBudgetMb may not exceed ${MAX_BUDGET_MB} MiB (got ${mb})`);
+  return Math.floor(mb * 1024 * 1024);
+}
+
 /** Kind as reported in stat/dirent. */
 export function kindOf(node: VFSNode): StatResult['kind'] {
   if (node.kind === 'file') return isCharDevice(node) ? 'chardev' : 'file';
@@ -115,6 +125,7 @@ export class MemoryVolume {
 
   constructor(opts: MemoryVolumeOptions) {
     if (!Number.isFinite(opts.budgetBytes) || opts.budgetBytes <= 0) throw new RangeError('budgetBytes must be a positive number');
+    if (opts.budgetBytes > MAX_BUDGET_MB * 1024 * 1024) throw new RangeError(`budgetBytes may not exceed ${MAX_BUDGET_MB} MiB (02 §7.9)`);
     this.budgetBytes = opts.budgetBytes;
     this.log = opts.logger.child('vfs');
     this.core = new VolumeCore(opts.clock ?? Date.now);
