@@ -1,0 +1,2743 @@
+{
+  "node": "v22",
+  "generator": "path.gen.mjs",
+  "cases": {
+    "cwd": "/home/user/project",
+    "sep": "/",
+    "delimiter": ":",
+    "list": [
+      {
+        "fn": "normalize",
+        "args": [
+          ""
+        ],
+        "result": "."
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          ""
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          ""
+        ],
+        "result": "."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          ""
+        ],
+        "result": ""
+      },
+      {
+        "fn": "extname",
+        "args": [
+          ""
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          ""
+        ],
+        "result": {
+          "root": "",
+          "dir": "",
+          "base": "",
+          "ext": "",
+          "name": ""
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          ""
+        ],
+        "result": "/home/user/project"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "."
+        ],
+        "result": "."
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "."
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "."
+        ],
+        "result": "."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "."
+        ],
+        "result": "."
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "."
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "."
+        ],
+        "result": {
+          "root": "",
+          "dir": "",
+          "base": ".",
+          "ext": "",
+          "name": "."
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "."
+        ],
+        "result": "/home/user/project"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          ".."
+        ],
+        "result": ".."
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          ".."
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          ".."
+        ],
+        "result": "."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          ".."
+        ],
+        "result": ".."
+      },
+      {
+        "fn": "extname",
+        "args": [
+          ".."
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          ".."
+        ],
+        "result": {
+          "root": "",
+          "dir": "",
+          "base": "..",
+          "ext": "",
+          "name": ".."
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          ".."
+        ],
+        "result": "/home/user"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/"
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/"
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/",
+          "base": "",
+          "ext": "",
+          "name": ""
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/"
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "//"
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "//"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "//"
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "//"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "//"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "//"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/",
+          "base": "",
+          "ext": "",
+          "name": ""
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "//"
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "///"
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "///"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "///"
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "///"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "///"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "///"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/",
+          "base": "",
+          "ext": "",
+          "name": ""
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "///"
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "a"
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "a"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "a"
+        ],
+        "result": "."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "a"
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "a"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "a"
+        ],
+        "result": {
+          "root": "",
+          "dir": "",
+          "base": "a",
+          "ext": "",
+          "name": "a"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "a"
+        ],
+        "result": "/home/user/project/a"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/a"
+        ],
+        "result": "/a"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/a"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/a"
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/a"
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/a"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/a"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/",
+          "base": "a",
+          "ext": "",
+          "name": "a"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/a"
+        ],
+        "result": "/a"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "a/"
+        ],
+        "result": "a/"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "a/"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "a/"
+        ],
+        "result": "."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "a/"
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "a/"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "a/"
+        ],
+        "result": {
+          "root": "",
+          "dir": "",
+          "base": "a",
+          "ext": "",
+          "name": "a"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "a/"
+        ],
+        "result": "/home/user/project/a"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/a/"
+        ],
+        "result": "/a/"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/a/"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/a/"
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/a/"
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/a/"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/a/"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/",
+          "base": "a",
+          "ext": "",
+          "name": "a"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/a/"
+        ],
+        "result": "/a"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "a/b"
+        ],
+        "result": "a/b"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "a/b"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "a/b"
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "a/b"
+        ],
+        "result": "b"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "a/b"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "a/b"
+        ],
+        "result": {
+          "root": "",
+          "dir": "a",
+          "base": "b",
+          "ext": "",
+          "name": "b"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "a/b"
+        ],
+        "result": "/home/user/project/a/b"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/a/b/"
+        ],
+        "result": "/a/b/"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/a/b/"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/a/b/"
+        ],
+        "result": "/a"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/a/b/"
+        ],
+        "result": "b"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/a/b/"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/a/b/"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/a",
+          "base": "b",
+          "ext": "",
+          "name": "b"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/a/b/"
+        ],
+        "result": "/a/b"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "a//b"
+        ],
+        "result": "a/b"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "a//b"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "a//b"
+        ],
+        "result": "a/"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "a//b"
+        ],
+        "result": "b"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "a//b"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "a//b"
+        ],
+        "result": {
+          "root": "",
+          "dir": "a/",
+          "base": "b",
+          "ext": "",
+          "name": "b"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "a//b"
+        ],
+        "result": "/home/user/project/a/b"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/a/./b"
+        ],
+        "result": "/a/b"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/a/./b"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/a/./b"
+        ],
+        "result": "/a/."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/a/./b"
+        ],
+        "result": "b"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/a/./b"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/a/./b"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/a/.",
+          "base": "b",
+          "ext": "",
+          "name": "b"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/a/./b"
+        ],
+        "result": "/a/b"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/a/../b"
+        ],
+        "result": "/b"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/a/../b"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/a/../b"
+        ],
+        "result": "/a/.."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/a/../b"
+        ],
+        "result": "b"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/a/../b"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/a/../b"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/a/..",
+          "base": "b",
+          "ext": "",
+          "name": "b"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/a/../b"
+        ],
+        "result": "/b"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "a/../.."
+        ],
+        "result": ".."
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "a/../.."
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "a/../.."
+        ],
+        "result": "a/.."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "a/../.."
+        ],
+        "result": ".."
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "a/../.."
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "a/../.."
+        ],
+        "result": {
+          "root": "",
+          "dir": "a/..",
+          "base": "..",
+          "ext": "",
+          "name": ".."
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "a/../.."
+        ],
+        "result": "/home/user"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "../a"
+        ],
+        "result": "../a"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "../a"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "../a"
+        ],
+        "result": ".."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "../a"
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "../a"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "../a"
+        ],
+        "result": {
+          "root": "",
+          "dir": "..",
+          "base": "a",
+          "ext": "",
+          "name": "a"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "../a"
+        ],
+        "result": "/home/user/a"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "./a"
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "./a"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "./a"
+        ],
+        "result": "."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "./a"
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "./a"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "./a"
+        ],
+        "result": {
+          "root": "",
+          "dir": ".",
+          "base": "a",
+          "ext": "",
+          "name": "a"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "./a"
+        ],
+        "result": "/home/user/project/a"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/.."
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/.."
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/.."
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/.."
+        ],
+        "result": ".."
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/.."
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/.."
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/",
+          "base": "..",
+          "ext": ".",
+          "name": "."
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/.."
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/../a"
+        ],
+        "result": "/a"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/../a"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/../a"
+        ],
+        "result": "/.."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/../a"
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/../a"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/../a"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/..",
+          "base": "a",
+          "ext": "",
+          "name": "a"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/../a"
+        ],
+        "result": "/a"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "a/b/../../.."
+        ],
+        "result": ".."
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "a/b/../../.."
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "a/b/../../.."
+        ],
+        "result": "a/b/../.."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "a/b/../../.."
+        ],
+        "result": ".."
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "a/b/../../.."
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "a/b/../../.."
+        ],
+        "result": {
+          "root": "",
+          "dir": "a/b/../..",
+          "base": "..",
+          "ext": "",
+          "name": ".."
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "a/b/../../.."
+        ],
+        "result": "/home/user"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/foo/bar/baz/asdf/quux"
+        ],
+        "result": "/foo/bar/baz/asdf/quux"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/foo/bar/baz/asdf/quux"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/foo/bar/baz/asdf/quux"
+        ],
+        "result": "/foo/bar/baz/asdf"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/foo/bar/baz/asdf/quux"
+        ],
+        "result": "quux"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/foo/bar/baz/asdf/quux"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/foo/bar/baz/asdf/quux"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/foo/bar/baz/asdf",
+          "base": "quux",
+          "ext": "",
+          "name": "quux"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/foo/bar/baz/asdf/quux"
+        ],
+        "result": "/foo/bar/baz/asdf/quux"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/foo/bar/baz/asdf/quux.html"
+        ],
+        "result": "/foo/bar/baz/asdf/quux.html"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/foo/bar/baz/asdf/quux.html"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/foo/bar/baz/asdf/quux.html"
+        ],
+        "result": "/foo/bar/baz/asdf"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/foo/bar/baz/asdf/quux.html"
+        ],
+        "result": "quux.html"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/foo/bar/baz/asdf/quux.html"
+        ],
+        "result": ".html"
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/foo/bar/baz/asdf/quux.html"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/foo/bar/baz/asdf",
+          "base": "quux.html",
+          "ext": ".html",
+          "name": "quux"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/foo/bar/baz/asdf/quux.html"
+        ],
+        "result": "/foo/bar/baz/asdf/quux.html"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "file.txt"
+        ],
+        "result": "file.txt"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "file.txt"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "file.txt"
+        ],
+        "result": "."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "file.txt"
+        ],
+        "result": "file.txt"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "file.txt"
+        ],
+        "result": ".txt"
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "file.txt"
+        ],
+        "result": {
+          "root": "",
+          "dir": "",
+          "base": "file.txt",
+          "ext": ".txt",
+          "name": "file"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "file.txt"
+        ],
+        "result": "/home/user/project/file.txt"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          ".bashrc"
+        ],
+        "result": ".bashrc"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          ".bashrc"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          ".bashrc"
+        ],
+        "result": "."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          ".bashrc"
+        ],
+        "result": ".bashrc"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          ".bashrc"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          ".bashrc"
+        ],
+        "result": {
+          "root": "",
+          "dir": "",
+          "base": ".bashrc",
+          "ext": "",
+          "name": ".bashrc"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          ".bashrc"
+        ],
+        "result": "/home/user/project/.bashrc"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "..ext"
+        ],
+        "result": "..ext"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "..ext"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "..ext"
+        ],
+        "result": "."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "..ext"
+        ],
+        "result": "..ext"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "..ext"
+        ],
+        "result": ".ext"
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "..ext"
+        ],
+        "result": {
+          "root": "",
+          "dir": "",
+          "base": "..ext",
+          "ext": ".ext",
+          "name": "."
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "..ext"
+        ],
+        "result": "/home/user/project/..ext"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "a.b.c"
+        ],
+        "result": "a.b.c"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "a.b.c"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "a.b.c"
+        ],
+        "result": "."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "a.b.c"
+        ],
+        "result": "a.b.c"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "a.b.c"
+        ],
+        "result": ".c"
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "a.b.c"
+        ],
+        "result": {
+          "root": "",
+          "dir": "",
+          "base": "a.b.c",
+          "ext": ".c",
+          "name": "a.b"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "a.b.c"
+        ],
+        "result": "/home/user/project/a.b.c"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/a/b.c/"
+        ],
+        "result": "/a/b.c/"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/a/b.c/"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/a/b.c/"
+        ],
+        "result": "/a"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/a/b.c/"
+        ],
+        "result": "b.c"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/a/b.c/"
+        ],
+        "result": ".c"
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/a/b.c/"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/a",
+          "base": "b.c",
+          "ext": ".c",
+          "name": "b"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/a/b.c/"
+        ],
+        "result": "/a/b.c"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "dir/.hidden"
+        ],
+        "result": "dir/.hidden"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "dir/.hidden"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "dir/.hidden"
+        ],
+        "result": "dir"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "dir/.hidden"
+        ],
+        "result": ".hidden"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "dir/.hidden"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "dir/.hidden"
+        ],
+        "result": {
+          "root": "",
+          "dir": "dir",
+          "base": ".hidden",
+          "ext": "",
+          "name": ".hidden"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "dir/.hidden"
+        ],
+        "result": "/home/user/project/dir/.hidden"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "x/y/z.tar.gz"
+        ],
+        "result": "x/y/z.tar.gz"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "x/y/z.tar.gz"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "x/y/z.tar.gz"
+        ],
+        "result": "x/y"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "x/y/z.tar.gz"
+        ],
+        "result": "z.tar.gz"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "x/y/z.tar.gz"
+        ],
+        "result": ".gz"
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "x/y/z.tar.gz"
+        ],
+        "result": {
+          "root": "",
+          "dir": "x/y",
+          "base": "z.tar.gz",
+          "ext": ".gz",
+          "name": "z.tar"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "x/y/z.tar.gz"
+        ],
+        "result": "/home/user/project/x/y/z.tar.gz"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/a/b/c/."
+        ],
+        "result": "/a/b/c"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/a/b/c/."
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/a/b/c/."
+        ],
+        "result": "/a/b/c"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/a/b/c/."
+        ],
+        "result": "."
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/a/b/c/."
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/a/b/c/."
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/a/b/c",
+          "base": ".",
+          "ext": "",
+          "name": "."
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/a/b/c/."
+        ],
+        "result": "/a/b/c"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "node_modules/@scope/pkg/index.js"
+        ],
+        "result": "node_modules/@scope/pkg/index.js"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "node_modules/@scope/pkg/index.js"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "node_modules/@scope/pkg/index.js"
+        ],
+        "result": "node_modules/@scope/pkg"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "node_modules/@scope/pkg/index.js"
+        ],
+        "result": "index.js"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "node_modules/@scope/pkg/index.js"
+        ],
+        "result": ".js"
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "node_modules/@scope/pkg/index.js"
+        ],
+        "result": {
+          "root": "",
+          "dir": "node_modules/@scope/pkg",
+          "base": "index.js",
+          "ext": ".js",
+          "name": "index"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "node_modules/@scope/pkg/index.js"
+        ],
+        "result": "/home/user/project/node_modules/@scope/pkg/index.js"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/project/src/App.tsx"
+        ],
+        "result": "/project/src/App.tsx"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/project/src/App.tsx"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/project/src/App.tsx"
+        ],
+        "result": "/project/src"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/project/src/App.tsx"
+        ],
+        "result": "App.tsx"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/project/src/App.tsx"
+        ],
+        "result": ".tsx"
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/project/src/App.tsx"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/project/src",
+          "base": "App.tsx",
+          "ext": ".tsx",
+          "name": "App"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/project/src/App.tsx"
+        ],
+        "result": "/project/src/App.tsx"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "ünï/cødé.ts"
+        ],
+        "result": "ünï/cødé.ts"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "ünï/cødé.ts"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "ünï/cødé.ts"
+        ],
+        "result": "ünï"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "ünï/cødé.ts"
+        ],
+        "result": "cødé.ts"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "ünï/cødé.ts"
+        ],
+        "result": ".ts"
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "ünï/cødé.ts"
+        ],
+        "result": {
+          "root": "",
+          "dir": "ünï",
+          "base": "cødé.ts",
+          "ext": ".ts",
+          "name": "cødé"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "ünï/cødé.ts"
+        ],
+        "result": "/home/user/project/ünï/cødé.ts"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "a\\b"
+        ],
+        "result": "a\\b"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "a\\b"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "a\\b"
+        ],
+        "result": "."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "a\\b"
+        ],
+        "result": "a\\b"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "a\\b"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "a\\b"
+        ],
+        "result": {
+          "root": "",
+          "dir": "",
+          "base": "a\\b",
+          "ext": "",
+          "name": "a\\b"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "a\\b"
+        ],
+        "result": "/home/user/project/a\\b"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          " /lead"
+        ],
+        "result": " /lead"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          " /lead"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          " /lead"
+        ],
+        "result": " "
+      },
+      {
+        "fn": "basename",
+        "args": [
+          " /lead"
+        ],
+        "result": "lead"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          " /lead"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          " /lead"
+        ],
+        "result": {
+          "root": "",
+          "dir": " ",
+          "base": "lead",
+          "ext": "",
+          "name": "lead"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          " /lead"
+        ],
+        "result": "/home/user/project/ /lead"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "trail "
+        ],
+        "result": "trail "
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "trail "
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "trail "
+        ],
+        "result": "."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "trail "
+        ],
+        "result": "trail "
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "trail "
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "trail "
+        ],
+        "result": {
+          "root": "",
+          "dir": "",
+          "base": "trail ",
+          "ext": "",
+          "name": "trail "
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "trail "
+        ],
+        "result": "/home/user/project/trail "
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          ".../x"
+        ],
+        "result": ".../x"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          ".../x"
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          ".../x"
+        ],
+        "result": "..."
+      },
+      {
+        "fn": "basename",
+        "args": [
+          ".../x"
+        ],
+        "result": "x"
+      },
+      {
+        "fn": "extname",
+        "args": [
+          ".../x"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          ".../x"
+        ],
+        "result": {
+          "root": "",
+          "dir": "...",
+          "base": "x",
+          "ext": "",
+          "name": "x"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          ".../x"
+        ],
+        "result": "/home/user/project/.../x"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "a/b/.."
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "a/b/.."
+        ],
+        "result": false
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "a/b/.."
+        ],
+        "result": "a/b"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "a/b/.."
+        ],
+        "result": ".."
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "a/b/.."
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "a/b/.."
+        ],
+        "result": {
+          "root": "",
+          "dir": "a/b",
+          "base": "..",
+          "ext": "",
+          "name": ".."
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "a/b/.."
+        ],
+        "result": "/home/user/project/a"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          "/a/b/../"
+        ],
+        "result": "/a/"
+      },
+      {
+        "fn": "isAbsolute",
+        "args": [
+          "/a/b/../"
+        ],
+        "result": true
+      },
+      {
+        "fn": "dirname",
+        "args": [
+          "/a/b/../"
+        ],
+        "result": "/a/b"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/a/b/../"
+        ],
+        "result": ".."
+      },
+      {
+        "fn": "extname",
+        "args": [
+          "/a/b/../"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "parse",
+        "args": [
+          "/a/b/../"
+        ],
+        "result": {
+          "root": "/",
+          "dir": "/a/b",
+          "base": "..",
+          "ext": "",
+          "name": ".."
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/a/b/../"
+        ],
+        "result": "/a"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/a/b.html",
+          ".html"
+        ],
+        "result": "b"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/a/b.html",
+          "b.html"
+        ],
+        "result": "b.html"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "b.html",
+          ".html"
+        ],
+        "result": "b"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/a/b",
+          "b"
+        ],
+        "result": "b"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "aaa/bbb",
+          "bbb"
+        ],
+        "result": "bbb"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "a.js",
+          ".ts"
+        ],
+        "result": "a.js"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "/x/",
+          "x"
+        ],
+        "result": "x"
+      },
+      {
+        "fn": "basename",
+        "args": [
+          "file.txt",
+          "txt"
+        ],
+        "result": "file."
+      },
+      {
+        "fn": "join",
+        "args": [
+          "/project",
+          "src"
+        ],
+        "result": "/project/src"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/project",
+          "src"
+        ],
+        "result": "/project/src"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "/a/b",
+          "../c"
+        ],
+        "result": "/a/c"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/a/b",
+          "../c"
+        ],
+        "result": "/a/c"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "a",
+          "/b"
+        ],
+        "result": "a/b"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "a",
+          "/b"
+        ],
+        "result": "/b"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "",
+          ""
+        ],
+        "result": "."
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "",
+          ""
+        ],
+        "result": "/home/user/project"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "/",
+          ".."
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/",
+          ".."
+        ],
+        "result": "/"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "/a/",
+          "/b/"
+        ],
+        "result": "/a/b/"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/a/",
+          "/b/"
+        ],
+        "result": "/b"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "x",
+          "y",
+          "z"
+        ],
+        "result": "x/y/z"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "x",
+          "y",
+          "z"
+        ],
+        "result": "/home/user/project/x/y/z"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "/foo",
+          "bar",
+          "baz/asdf",
+          "quux",
+          ".."
+        ],
+        "result": "/foo/bar/baz/asdf"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/foo",
+          "bar",
+          "baz/asdf",
+          "quux",
+          ".."
+        ],
+        "result": "/foo/bar/baz/asdf"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "/foo/bar",
+          "./baz"
+        ],
+        "result": "/foo/bar/baz"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/foo/bar",
+          "./baz"
+        ],
+        "result": "/foo/bar/baz"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "/foo/bar",
+          "/tmp/file/"
+        ],
+        "result": "/foo/bar/tmp/file/"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/foo/bar",
+          "/tmp/file/"
+        ],
+        "result": "/tmp/file"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "wwwroot",
+          "static_files/png/",
+          "../gif/image.gif"
+        ],
+        "result": "wwwroot/static_files/gif/image.gif"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "wwwroot",
+          "static_files/png/",
+          "../gif/image.gif"
+        ],
+        "result": "/home/user/project/wwwroot/static_files/gif/image.gif"
+      },
+      {
+        "fn": "join",
+        "args": [
+          ".",
+          "a"
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          ".",
+          "a"
+        ],
+        "result": "/home/user/project/a"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "a",
+          "."
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "a",
+          "."
+        ],
+        "result": "/home/user/project/a"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "/a",
+          ""
+        ],
+        "result": "/a"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "/a",
+          ""
+        ],
+        "result": "/a"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "",
+          "/b"
+        ],
+        "result": "/b"
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "",
+          "/b"
+        ],
+        "result": "/b"
+      },
+      {
+        "fn": "join",
+        "args": [],
+        "result": "."
+      },
+      {
+        "fn": "resolve",
+        "args": [],
+        "result": "/home/user/project"
+      },
+      {
+        "fn": "relative",
+        "args": [
+          "/data/orandea/test/aaa",
+          "/data/orandea/impl/bbb"
+        ],
+        "result": "../../impl/bbb"
+      },
+      {
+        "fn": "relative",
+        "args": [
+          "/a",
+          "/a"
+        ],
+        "result": ""
+      },
+      {
+        "fn": "relative",
+        "args": [
+          "/a",
+          "/a/b/c"
+        ],
+        "result": "b/c"
+      },
+      {
+        "fn": "relative",
+        "args": [
+          "/a/b/c",
+          "/a"
+        ],
+        "result": "../.."
+      },
+      {
+        "fn": "relative",
+        "args": [
+          "/",
+          "/a"
+        ],
+        "result": "a"
+      },
+      {
+        "fn": "relative",
+        "args": [
+          "/a",
+          "/"
+        ],
+        "result": ".."
+      },
+      {
+        "fn": "relative",
+        "args": [
+          "/a/b",
+          "/a/bc"
+        ],
+        "result": "../bc"
+      },
+      {
+        "fn": "relative",
+        "args": [
+          "/a/bc",
+          "/a/b"
+        ],
+        "result": "../b"
+      },
+      {
+        "fn": "relative",
+        "args": [
+          "a/b",
+          "a/c"
+        ],
+        "result": "../c"
+      },
+      {
+        "fn": "relative",
+        "args": [
+          "/project",
+          "/project/node_modules/x"
+        ],
+        "result": "node_modules/x"
+      },
+      {
+        "fn": "relative",
+        "args": [
+          "",
+          ""
+        ],
+        "result": ""
+      },
+      {
+        "fn": "relative",
+        "args": [
+          "/foo/../bar",
+          "/bar/baz"
+        ],
+        "result": "baz"
+      },
+      {
+        "fn": "relative",
+        "args": [
+          "/a/b/",
+          "/a/b/c/"
+        ],
+        "result": "c"
+      },
+      {
+        "fn": "format",
+        "args": [
+          {
+            "root": "/",
+            "dir": "/a",
+            "base": "b.c"
+          }
+        ],
+        "result": "/a/b.c"
+      },
+      {
+        "fn": "format",
+        "args": [
+          {
+            "name": "x",
+            "ext": "js"
+          }
+        ],
+        "result": "x.js"
+      },
+      {
+        "fn": "format",
+        "args": [
+          {
+            "name": "x",
+            "ext": ".js"
+          }
+        ],
+        "result": "x.js"
+      },
+      {
+        "fn": "format",
+        "args": [
+          {
+            "root": "/",
+            "base": "f"
+          }
+        ],
+        "result": "/f"
+      },
+      {
+        "fn": "format",
+        "args": [
+          {
+            "dir": "d",
+            "name": "n",
+            "ext": ".e"
+          }
+        ],
+        "result": "d/n.e"
+      },
+      {
+        "fn": "format",
+        "args": [
+          {}
+        ],
+        "result": ""
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          null
+        ],
+        "error": "ERR_INVALID_ARG_TYPE"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "a",
+          null
+        ],
+        "error": "ERR_INVALID_ARG_TYPE"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          42
+        ],
+        "error": "ERR_INVALID_ARG_TYPE"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "a",
+          42
+        ],
+        "error": "ERR_INVALID_ARG_TYPE"
+      },
+      {
+        "fn": "normalize",
+        "args": [
+          null
+        ],
+        "error": "ERR_INVALID_ARG_TYPE"
+      },
+      {
+        "fn": "join",
+        "args": [
+          "a",
+          null
+        ],
+        "error": "ERR_INVALID_ARG_TYPE"
+      }
+    ]
+  }
+}

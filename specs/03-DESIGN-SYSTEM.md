@@ -96,6 +96,13 @@ interface NovaErrorJSON {
 | `ERR_MEMORY_BUDGET` | Budget exceeded | "Delete files or raise memoryBudgetMb." |
 | `ERR_PROCESS_LIMIT` | > 32 processes | "Stop unused processes." |
 | `ERR_WORKER_CRASHED` | Worker died unexpectedly | "See runtime.diagnostics() for the crash report." |
+| `ERR_ARTIFACT_MISMATCH` | SDK, worker or SW built from different builds (06 §10) | "Reload the page; serve __worker__.js and the Service Worker with Cache-Control: no-cache." |
+| `ERR_EGRESS_BLOCKED` | Guest request to the host origin (16 T1) | "Guest code may not call the host origin; add the URL to the egress allow-list if this is intended." |
+| `ERR_PACKAGE_NOT_FOUND` | Registry 404 (12 §2) | "Check the package name for typos." |
+| `ERR_TAR_PATH` | Tarball entry escapes the package dir (12 §6) | "The package tarball is malformed or malicious; it was not installed." |
+| `ERR_INTERNAL` | Unexpected non-Nova error converted at a boundary | "This is a NovaNode bug; please report it with runtime.diagnostics()." |
+
+Node-defined codes are also used with Node's exact wording and class: `ERR_UNKNOWN_BUILTIN_MODULE`, `ERR_PACKAGE_PATH_NOT_EXPORTED`, `ERR_REQUIRE_ASYNC_MODULE`, `ERR_INVALID_ARG_VALUE`, `ERR_NOT_SUPPORTED`. The catalogue lives in `src/shared/error-catalogue.ts`.
 
 ---
 
