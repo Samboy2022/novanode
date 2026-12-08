@@ -1,7 +1,13 @@
-# Binary fixtures live in Git LFS (BUILD-PLAN P0.T2.2)
-tests/fixtures/**/*.tgz filter=lfs diff=lfs merge=lfs -text
-*.wasm filter=lfs diff=lfs merge=lfs -text
-tests/fixtures/registry/** filter=lfs diff=lfs merge=lfs -text
+# Binary fixtures are meant to live in Git LFS (BUILD-PLAN P0.T2.2).
+# PAUSED 2026-12-08: the GitHub account's LFS budget is exhausted (BUILD-PLAN §19), so fixtures are
+# committed as normal git objects for now. Keep them small. When LFS is available again, uncomment and
+# run `git lfs migrate import --include="tests/fixtures/registry/packuments/**,tests/fixtures/registry/tarballs/**,*.wasm,tests/fixtures/**/*.tgz"`.
+# tests/fixtures/**/*.tgz filter=lfs diff=lfs merge=lfs -text
+# *.wasm filter=lfs diff=lfs merge=lfs -text
+# tests/fixtures/registry/packuments/** filter=lfs diff=lfs merge=lfs -text
+# tests/fixtures/registry/tarballs/** filter=lfs diff=lfs merge=lfs -text
+*.tgz binary
+*.wasm binary
 
 # Normalise line endings for text
 * text=auto eol=lf
