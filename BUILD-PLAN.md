@@ -135,40 +135,40 @@ A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 **Entry gate:** none.
 
 ### P0.T1 — Run the Phase Start Ritual (§0.2)
-**Status:** 🟨 In progress — 2026-12-08 — claude-opus-5-5 session
-- [ ] P0.T1.1 Complete R1–R7 (R8 not applicable yet: no code exists).
-- [ ] P0.T1.2 Write a 10-line summary of the architecture in §18 in your own words, to show you understood it.
+**Status:** ✅ Done — 2026-12-08
+- [x] P0.T1.1 Complete R1–R7 (R8 not applicable yet: no code exists). _(04: §0, epic summary, E1 read in full + all story headings; later epics are deep-read in each phase's R5.)_
+- [x] P0.T1.2 Write a 10-line summary of the architecture in §18 in your own words, to show you understood it.
 
 ### P0.T2 — Repository initialisation
-**Status:** ⬜
-- [ ] P0.T2.1 `git init`; default branch `main`; add `.gitignore` (`node_modules/`, `dist/`, `.certs/`, `coverage/`, `playwright-report/`, `test-results/`, `.DS_Store`).
-- [ ] P0.T2.2 Install Git LFS; `.gitattributes` tracking `tests/fixtures/**/*.tgz`, `*.wasm`, `tests/fixtures/registry/**`.
+**Status:** 🟨 In progress — 2026-12-08 — claude-opus-5-5 session (only P0.T2.6 remaining: needs owner confirmation)
+- [x] P0.T2.1 `git init`; default branch `main`; add `.gitignore` (`node_modules/`, `dist/`, `.certs/`, `coverage/`, `playwright-report/`, `test-results/`, `.DS_Store`).
+- [x] P0.T2.2 Install Git LFS; `.gitattributes` tracking `tests/fixtures/**/*.tgz`, `*.wasm`, `tests/fixtures/registry/**`.
 - [x] P0.T2.3 **Spec location references fixed (2026-12-08):** the specs stay in `./specs/`; `CLAUDE.md`, `00-README.md`, `specs/05-ARCHITECTURE.md` §3 and `specs/contex.md` now point to the correct paths. If files are ever moved, update all of these together.
 - [x] P0.T2.4 `CLAUDE.md` has a "Where the documents live" table pointing to `BUILD-PLAN.md` and tells agents to update task statuses (2026-12-08).
-- [ ] P0.T2.4a Add a root `README.md` (short project intro + links to `00-README.md`, `CLAUDE.md`, `BUILD-PLAN.md`) for GitHub.
-- [ ] P0.T2.5 First commit: `chore: import specification pack and build plan`.
+- [x] P0.T2.4a Add a root `README.md` (short project intro + links to `00-README.md`, `CLAUDE.md`, `BUILD-PLAN.md`) for GitHub.
+- [x] P0.T2.5 First commit: `chore: import specification pack and build plan`.
 - [ ] P0.T2.6 Create the GitHub remote (`Samboy2022/novanode` per 06 §2, or the owner's chosen org); push `main`; protect `main` (PR + CI required).
 
 ### P0.T3 — Toolchain & version verification (`docs/VERSIONS.md`)
-**Status:** ⬜
-- [ ] P0.T3.1 Verify local tools per 06 §1: Node 22 or 24 LTS, npm 10+, Git + LFS, mkcert, Playwright browsers.
-- [ ] P0.T3.2 Re-check the version targets from 00-README (they say "re-check at kickoff"): Vite 7.x and 8.x latest patch, Rolldown 1.x, Tailwind 4.x and the minimum `@tailwindcss/oxide-wasm32-wasi` version with WebContainers fixes, React 19.x, `@xterm/xterm` 5.x, `@xterm/addon-fit`, TypeScript 5.x, Vitest 4, Playwright 1.x, `esbuild-wasm`, `@rollup/browser`, `lightningcss-wasm`.
-- [ ] P0.T3.3 Create `docs/VERSIONS.md` with a table: package, pinned version, date checked, why pinned, which phase uses it.
-- [ ] P0.T3.4 Record `process.version = 'v22.12.0'` and the `process.versions` object from 10 §3 as the canonical emulated values.
+**Status:** ✅ Done — 2026-12-08
+- [x] P0.T3.1 Verify local tools per 06 §1: Node 22 or 24 LTS, npm 10+, Git + LFS, mkcert, Playwright browsers. _(Git LFS + mkcert installed via Homebrew; `mkcert -install` and Firefox/WebKit Playwright browsers are done in Phase 1 S1.2/S1.3.)_
+- [x] P0.T3.2 Re-check the version targets from 00-README (they say "re-check at kickoff"): Vite 7.x and 8.x latest patch, Rolldown 1.x, Tailwind 4.x and the minimum `@tailwindcss/oxide-wasm32-wasi` version with WebContainers fixes, React 19.x, `@xterm/xterm` 5.x, `@xterm/addon-fit`, TypeScript 5.x, Vitest 4, Playwright 1.x, `esbuild-wasm`, `@rollup/browser`, `lightningcss-wasm`.
+- [x] P0.T3.3 Create `docs/VERSIONS.md` with a table: package, pinned version, date checked, why pinned, which phase uses it.
+- [x] P0.T3.4 Record `process.version = 'v22.12.0'` and the `process.versions` object from 10 §3 as the canonical emulated values.
 
 ### P0.T4 — Architecture Decision Records (`docs/adr/`)
-**Status:** ⬜
-- [ ] P0.T4.1 Create `docs/adr/0000-template.md` (Context / Decision / Consequences / Status).
-- [ ] P0.T4.2 `0001-source-of-truth.md`: 05 wins over other specs; 07–14 win over `contex.md`; SharedVFS layout v2 adopted.
-- [ ] P0.T4.3 `0002-two-origin-model.md`: host origin + preview origin, path mode default for dev, subdomain mode for prod (11 §2, §4).
-- [ ] P0.T4.4 Reserve `0003-napi-wasi-loader.md` (written by S9.1 in Phase 10) and `0004-workers-on-preview-origin.md` (T2 hardening decision, Phase 13/14) as `Status: Proposed` placeholders.
-- [ ] P0.T4.5 `0005-protocol-guards.md`: hand-rolled generated guards, no zod (05 §2 layer rule 4).
+**Status:** ✅ Done — 2026-12-08
+- [x] P0.T4.1 Create `docs/adr/0000-template.md` (Context / Decision / Consequences / Status).
+- [x] P0.T4.2 `0001-source-of-truth.md`: 05 wins over other specs; 07–14 win over `contex.md`; SharedVFS layout v2 adopted.
+- [x] P0.T4.3 `0002-two-origin-model.md`: host origin + preview origin, path mode default for dev, subdomain mode for prod (11 §2, §4).
+- [x] P0.T4.4 Reserve `0003-napi-wasi-loader.md` (written by S9.1 in Phase 10) and `0004-workers-on-preview-origin.md` (T2 hardening decision, Phase 13/14) as `Status: Proposed` placeholders.
+- [x] P0.T4.5 `0005-protocol-guards.md`: hand-rolled generated guards, no zod (05 §2 layer rule 4).
 
 ### P0.T5 — Project management setup
-**Status:** ⬜
+**Status:** 🟨 In progress — 2026-12-08 — claude-opus-5-5 session (P0.T5.1 needs the GitHub remote from P0.T2.6)
 - [ ] P0.T5.1 Create GitHub labels: `M0`…`M7`, `epic:E1`…`epic:E13`, `P0`/`P1`/`P2`, `gap`, `blocked`, `security`.
 - [ ] P0.T5.2 (Optional) Create one issue per story from 04, linking FR ids and this plan's task id.
-- [ ] P0.T5.3 Create `docs/adr/`, `docs/errors/` (error pages), `spikes/`, `examples/`, `tests/{unit,browser,e2e,compat,fixtures,perf}` empty dirs with `.gitkeep`.
+- [x] P0.T5.3 Create `docs/adr/`, `docs/errors/` (error pages), `spikes/`, `examples/`, `tests/{unit,browser,e2e,compat,fixtures,perf}` empty dirs with `.gitkeep`.
 
 ### ✅ Phase 0 exit gate
 - [ ] Repo on GitHub, specs under `specs/`, `CLAUDE.md` paths correct, `docs/VERSIONS.md` and ADRs 0001/0002/0005 committed.
@@ -808,6 +808,7 @@ A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 - [ ] P11.T1.2 `src/polyfills/bundlers/lightningcss.ts` (`transform`, `bundle`, `bundleAsync` with WorkerVFS resolver, `transformStyleAttribute`, `browserslistToTargets`, `Features`, `composeVisitors`; pre-init at warm-up when `lightningcss` exists in `node_modules`).
 - [ ] P11.T1.3 `src/polyfills/wasi/napi-loader.ts` per ADR 0003 (shared memory, emnapi/wasm-runtime from companion deps).
 - [ ] P11.T1.4 `src/polyfills/bundlers/tailwind-oxide.ts` (Scanner via WASI over WorkerVFS; full mode only; monotonic mtimes).
+- [ ] [ADDED] P11.T1.6 Find the minimum `@tailwindcss/oxide-wasm32-wasi` version that has the WebContainers WASI fixes (Tailwind changelog) and record it in `docs/VERSIONS.md` §4. _(Moved here from P0.T3.2: needs changelog research next to the Oxide work.)_
 - [ ] P11.T1.5 Confirm `runtime.fs.writeFiles` CSS-last rule (P9.T5.3) is exercised by the test.
 
 ### P11.T2 — S9.6 Vite 7 + React 19 + Tailwind 4 template end-to-end (P0, 13 pts)
@@ -1188,6 +1189,8 @@ Count check: 5+5+5+6+6+6+7+7+7+6+5+5+6 = **76** ✔
 | Date | Agent / session | Phase.Task ids | What changed | Tests (unit / browser / e2e) | Notes |
 |---|---|---|---|---|---|
 | 2026-12-08 | setup session | P0.T2.3, P0.T2.4 | Fixed document path references in `CLAUDE.md`, `00-README.md`, `specs/05-ARCHITECTURE.md` §3, `specs/contex.md` (superseded banner) | n/a (no code yet) | Specs stay in `specs/` |
+| 2026-12-08 | claude-opus-5-5 | P0.T1–P0.T5 | Phase 0 ritual R1–R7 ✅ (R8 n/a). `git init` (main) + LFS + `.gitignore`/`.gitattributes`; root `README.md`; first commit `chore: import specification pack and build plan`; branch `chore/p0-kickoff` with `docs/VERSIONS.md`, ADRs 0000–0005, empty dirs. Installed git-lfs 3.8.1 + mkcert 1.4.4. | n/a (no code yet) | Pending owner: P0.T2.6 GitHub remote + protection, P0.T5.1 labels. Version drift question added to §19. |
+| 2026-12-08 | claude-opus-5-5 | P0.T1.2 | **Architecture summary (own words):** (1) NovaNode is a micro-kernel in one browser tab: the main thread is the kernel and never runs guest code or blocks. (2) `MemoryVolume` is the single writer of a POSIX in-memory FS; every mutation is a `VfsOp` through `apply`. (3) It mirrors into `SharedVFS` (layout v2: 64-B header, FNV hash index, 272-B entries, append-only data, seqlock) so workers read synchronously without messages. (4) Workers write and make other blocking calls through `SyncChannel` (64 × 16 KiB slots, `Atomics.wait` in the worker, notify-only kernel). (5) Each process is a single-use Web Worker from a warm `WorkerPool`, driven by `ProcessManager` over the typed, guard-validated protocol in `protocol.ts`. (6) Inside a worker, `ScriptEngine` resolves Node-style, strips TS by blanking, turns ESM into runtime calls, evaluates with `new Function`, and `EventLoopTracker` decides when to exit. (7) Node built-ins are lazy polyfills; native tools (esbuild, rollup, rolldown, lightningcss, oxide) swap to WASM builds via a WASI host. (8) `listen()` claims a virtual port; a Service Worker on a separate preview origin, wired through a relay iframe and a per-tab MessagePort, routes `/__virtual__/{id}/{port}/…` through `RequestProxy` to the owning worker, and WebSockets go through the preview bridge's `VirtualWebSocket`. (9) npm resolution, fetch and extraction run in the kernel's `DependencyInstaller` with IDB caches; the `npm` CLI and the bash shell are worker processes that talk to xterm via `TerminalBridge`. (10) Without `SharedArrayBuffer` the runtime is honestly `degraded`: snapshot + lazy FS, no sync spawn, no WASI threads/Tailwind 4. | n/a | |
 
 ---
 
@@ -1197,5 +1200,6 @@ Count check: 5+5+5+6+6+6+7+7+7+6+5+5+6 = **76** ✔
 |---|---|---|---|---|---|
 | 2026-12-08 | P0.T2.3 | `CLAUDE.md` says specs live in `docs/specs/`; repository has them in `./specs/` and `00-README.md` at root. | maintainer | Files stay in `specs/`; all references updated to match | 2026-12-08 |
 | 2026-12-08 | P0.T4.2 | `specs/contex.md` (earlier draft) conflicts with 07 on SharedVFS layout (v1 vs v2) and SyncChannel slot offsets. | maintainer | 07 wins (ADR 0001) | |
+| 2026-12-08 | P0.T3 / P1.T1 | npm now has newer majors than the specs target: TypeScript 7.0.2 (native compiler), Vitest 5.1.2, `@xterm/xterm` 6.0.0, ESLint 10, `eslint-plugin-boundaries` 7, `@noble/*` 2, pako 3, size-limit 14, changesets 3. Stay on the spec majors or adopt the new ones? | maintainer | Default for now: pin the spec majors (`docs/VERSIONS.md`). Adopting a newer major needs an ADR. | |
 | 2026-12-08 | P10.T2 / P14.T1 | Vite 8 (Rolldown WASI) feasibility unknown until spike S9.1. | maintainer | ADR 0003 go/no-go | |
 | 2026-12-08 | P13.T2.5 | Threat T2 (guest workers on host origin) — implement S13.6 or accept risk? | maintainer | ADR 0004 | |
