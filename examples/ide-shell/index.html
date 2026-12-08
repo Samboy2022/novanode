@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NovaNode · IDE shell (M0)</title>
+    <style>
+      :root { color-scheme: dark; --nn-bg: #0b1020; --nn-text: #e6eaf5; --nn-success: #22c55e; --nn-danger: #ef4444; }
+      body { margin: 0; padding: 24px; background: var(--nn-bg); color: var(--nn-text);
+             font: 13px/1.4 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; }
+      .ok { color: var(--nn-success); } .bad { color: var(--nn-danger); }
+    </style>
+  </head>
+  <body>
+    <h1>NovaNode M0 check</h1>
+    <pre id="out" aria-live="polite">Checking…</pre>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
