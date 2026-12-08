@@ -116,6 +116,23 @@ export function novaError(code: NovaErrorCode, params: ErrorParams = {}, extra: 
   return new NovaError(json, extra.cause === undefined ? undefined : { cause: extra.cause });
 }
 
+/** An error Node itself throws with a `code` (e.g. `TypeError` with `ERR_INVALID_ARG_VALUE`). */
+export interface NodeCodedError extends Error {
+  code: NovaErrorCode;
+}
+
+/**
+ * Creates an error exactly as Node throws its own coded errors: the catalogue's `nodeClass`
+ * (`TypeError`, …) with Node's message and a `code` property. Only for codes Node defines.
+ */
+export function nodeCodedError(code: NovaErrorCode, params: ErrorParams = {}): NodeCodedError {
+  const entry = ERROR_CATALOGUE[code] as { message: (p: ErrorParams) => string; nodeClass?: 'Error' | 'TypeError' | 'RangeError' };
+  const Ctor = entry.nodeClass === 'TypeError' ? TypeError : entry.nodeClass === 'RangeError' ? RangeError : Error;
+  const err = new Ctor(entry.message(params)) as NodeCodedError;
+  err.code = code;
+  return err;
+}
+
 /** Shape of a Node system error (`fs`, `net`, …). */
 export interface SystemError extends Error {
   errno: number;
