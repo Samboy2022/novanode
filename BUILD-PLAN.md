@@ -245,7 +245,7 @@ A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 
 ### ✅ Phase 1 exit gate (M0)
 - [ ] `npm run build` produces all four artifacts with one hash; `npm test`, `npm run test:browser`, `npm run test:e2e` green; CI green on a PR.
-- [ ] M0 exit test reproduced manually and recorded in §18. _(Automated M0 check passes in Chromium (`tests/e2e/isolation.spec.ts` › M0). Manual check needs the owner to run `mkcert -install` once, then `npm run dev` and open https://host.localtest.me:5443.)_
+- [x] M0 exit test reproduced manually and recorded in §18. _(2026-12-09, owner, Chrome on macOS: `crossOriginIsolated: true`; SDK, `__worker__.js`, `__runtime_sw__.js` and `__nn_relay__.html` all report build `2e2910a7b999`.)_
 
 ---
 
@@ -1203,6 +1203,7 @@ Count check: 5+5+5+6+6+6+7+7+7+6+5+5+6 = **76** ✔
 | 2026-12-08 | claude-opus-5-5 | P2.T3 (S2.3) | `src/vfs/watchers.ts` `WatchRegistry`: `Map<physicalPath, Set<Watcher>>`, ancestor walk per change, per-watcher queue coalesced by (type, path) and flushed on a microtask, `close()` drops queued events, watch path resolved through symlinks, missing path → `ENOENT` syscall `watch`. Consumes the `changes` that `apply` reports (S2.2). | unit 9/9 ✅ (AC1 delivery measured < 5 ms) · lint ✅ · typecheck ✅ | |
 | 2026-12-08 | claude-opus-5-5 | P2.T4 (S2.4) | Budget check at commit (whole batch rolled back if over budget → `ENOSPC` syscall `write` + `hint` from `ERR_MEMORY_BUDGET`); `memory-pressure` at ≥ 80 %, re-armed below 70 % (`PRESSURE_REARM_RATIO`); `budgetBytesFromMb()` (default 512, > 2,048 → RangeError, business rule 9); constructor also refuses > 2,048 MiB. Also fixed the `prefer-const` lint error that #9 merged with (the merge command didn't stop on lint failure; the gate now uses `&&`). | unit 583/583 (+2 darwin-skipped) ✅ · lint ✅ · typecheck ✅ | |
 | 2026-12-09 | claude-opus-5-5 | P2.T5 (S2.5) | `src/vfs/binary-snapshot.ts` (`.nnsnap` v1: little-endian header, JSON manifest, single data region; `/dev` + `/proc` never stored; `exclude` names skipped at any depth → `lazyDirNames`; `decodeSnapshot` validates magic/version/offsets/paths/mode-vs-kind and rejects gzip with `ERR_NOT_SUPPORTED` (async gzip path deferred to persistence, P9.T6)), `MemoryVolume.toSnapshot/fromSnapshot` (contents are views of the snapshot buffer = copy-on-write; `seq` continues from `volumeSeq`; over budget → `ENOSPC`), `src/vfs/tree.ts` (`mountTree` = one atomic batch, `exportTree` with `auto/utf8/binary` encoding + excludes). Perf (Chromium): encode 48.7 MiB in **6.2 ms**, decode 11.5 ms (target < 300 ms). | unit 592/592 (+2 darwin-skipped) ✅ · browser chromium + webkit ✅ · coverage src/vfs 97.1 % lines · lint/typecheck/size ✅ | Phase 2 stories all implemented. |
+| 2026-12-09 | owner + claude-opus-5-5 | Phase 1 exit (M0) | **M0 manual exit test passed.** Owner ran `mkcert -install` in a terminal (it needs sudo, so it can't run through Claude Code's `!`), then `npm run dev`, and opened https://host.localtest.me:5443 in Chrome: ✔ crossOriginIsolated true, ✔ all four artifacts = build `2e2910a7b999`. | manual ✅ | Phase 1 still waits on CI (§19) for the first exit-gate item. |
 
 ---
 
