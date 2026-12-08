@@ -77,9 +77,9 @@ user story · numbered acceptance criteria (each becomes an automated test) · t
 1. `npm test` runs Node unit tests; `npm run test:browser` runs the same Vitest config in Chromium and Firefox headless.
 2. A sample browser test can create a `SharedArrayBuffer` and use `Atomics.wait` inside a worker.
 3. `npm run test:e2e` runs Playwright against the two dev origins in Chromium, Firefox and WebKit.
-4. CI workflow (06 §9) runs all three on pull requests.
+4. CI workflow (06 §9) runs unit and browser tests on pull requests and E2E on `main` (15 §7).
 **Technical spec**
-- Code: `vitest.workspace.ts` with projects `unit` and `browser` (`@vitest/browser`, provider `playwright`, headers via `server.headers`).
+- Code: `vitest.config.ts` `test.projects` (Vitest 4 removed `vitest.workspace.ts`) with projects `unit`, `browser` and `browser-degraded` (`@vitest/browser`, provider `playwright`, headers via `server.headers`).
 - Fixtures: `tests/fixtures/registry/` static server (Git LFS).
 - Tests: `tests/browser/harness/atomics.browser.test.ts`.
 
