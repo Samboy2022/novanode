@@ -130,7 +130,7 @@ type KernelToWorker =
 ### 8.2 Worker → Kernel
 ```ts
 type WorkerToKernel =
-  | { type: 'ready'; workerId: string }                             // after init
+  | { type: 'ready'; workerId: string; build: string }              // after init; build = worker's __NN_BUILD__ (06 §10)
   | { type: 'started'; pid: number }
   | { type: 'stdout' | 'stderr'; pid: number; data: Uint8Array }
   | { type: 'exit'; pid: number; code: number; signal?: string }
@@ -156,7 +156,7 @@ type WorkerToKernel =
 ```
 
 ### 8.3 Validation rules
-1. `protocol.ts` exports `isKernelToWorker(x)` / `isWorkerToKernel(x)` guards generated from the unions (script `scripts/gen-guards.ts`).
+1. `protocol.ts` exports `isKernelToWorker(x)` / `isWorkerToKernel(x)` guards generated from the unions (script `scripts/gen-guards.ts`). Shared payload types (`WorkerConfig`, `ExecTarget`, `SyncCall`, `AsyncCall`, `ChildSpawnOptions`, `ThreadOptions`, `InstallRequest`, `InstallProgress`, `InstallResult`) are defined in `src/shared/protocol.ts`, and `VfsOp` in `src/shared/vfs-types.ts`. Guards reject unknown keys, `__proto__`/`constructor`/`prototype` keys at any depth, and non-plain objects (ADR 0005).
 2. Kernel drops messages whose `pid` does not match the worker that sent them (each worker is mapped to one pid) → logged as `protocol-violation`, worker killed.
 3. Unknown `type` → dropped + logged. Never throw across the boundary.
 4. Strings capped at 1 MiB, header arrays at 256 pairs, URLs at 8 KiB.

@@ -52,6 +52,18 @@ Browsers stop idle Service Workers, which **erases in-memory `instancePorts`**. 
 posts `need-port { instanceId }`, waits ≤ 3 s for a fresh `register-instance`, then continues; else returns
 `503` with a small HTML page "Preview disconnected — reload preview". The kernel re-creates the channel when the relay asks.
 
+### 3.3 Message names (canonical, typed in `src/shared/protocol.ts`)
+| Channel | Messages |
+|---|---|
+| relay → host | `relay-ready {build}`, `need-port {instanceId}` (forwarded from the SW, §3.2) |
+| host → relay | `attach {instanceId, hostOrigin, port}` |
+| relay → SW | `register-instance {instanceId, port}`, `keepalive` |
+| SW → relay | `registered {instanceId, build}`, `need-port {instanceId}` |
+| SW → kernel | `proxy-request`, `pause {reqId, paused}` (backpressure, §5.2) |
+| kernel → SW | `proxy-response-head`, `proxy-response-chunk`, `proxy-response-end` |
+| preview bridge → host | `preview-console`, `preview-error`, `preview-navigate`, `preview-select` (P2), `pong {nonce}`; all carry `source: 'novanode-preview'` |
+| host → preview bridge | `ping {nonce}` |
+
 ## 4. Routing modes
 
 ### 4.1 Subdomain mode (recommended for production)

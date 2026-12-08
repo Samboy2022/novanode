@@ -22,7 +22,7 @@ for (const file of generators) {
   const mod = await import(pathToFileURL(join(genDir, file)).href);
   if (typeof mod.generate !== 'function') throw new Error(`${file} must export generate()`);
   const name = file.replace(/\.gen\.mjs$/, '');
-  const data = { node: process.version, generator: file, cases: await mod.generate() };
+  const data = { node: `v${process.versions.node.split('.')[0]}`, generator: file, cases: await mod.generate() };
   writeFileSync(join(outDir, `${name}.json`), JSON.stringify(data, null, 2) + '\n');
   process.stdout.write(`[node-reference] ${name}.json\n`);
 }
