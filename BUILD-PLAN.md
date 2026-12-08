@@ -108,8 +108,8 @@ A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 | Phase | Name | Milestone | Stories | Status | Started | Finished |
 |---|---|---|---|---|---|---|
 | 0 | Kickoff, repo & decisions | pre-M0 | — (gap tasks) | ✅ | 2026-12-08 | 2026-12-08 |
-| 1 | Platform foundation & tooling | M0 | S1.1–S1.5 | 🟨 | 2026-12-08 | |
-| 2 | MemoryVolume (VFS core) | M1 | S2.1–S2.5 | ⬜ | | |
+| 1 | Platform foundation & tooling | M0 | S1.1–S1.5 | 🟨 (all merged; CI/Firefox blocked §19) | 2026-12-08 | |
+| 2 | MemoryVolume (VFS core) | M1 | S2.1–S2.5 | 🟨 | 2026-12-08 | |
 | 3 | SharedVFS, SyncChannel, LazyFs | M1 | S3.1–S3.5 | ⬜ | | |
 | 4 | Process manager & worker protocol | M2 | S4.1, S4.2, S4.3, S4.5 | ⬜ | | |
 | 5 | Script engine | M2 | S5.1–S5.6 | ⬜ | | |
@@ -251,22 +251,23 @@ A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 
 # PHASE 2 — M1 (part A): MemoryVolume — Virtual Filesystem Core (Epic E2)
 
-**Status:** ⬜ Not started
+**Status:** 🟨 In progress — 2026-12-08 — claude-opus-5-5 session
+_Entry gate: Phase 1 is not ✅ only because of external blockers (Actions/LFS account limit, Firefox launch). The owner told us to proceed on 2026-12-08. S1.4, the dependency that matters, is ✅._
 **Goal:** a correct, fast POSIX-like filesystem on the main thread with watchers, fds, budgets and snapshots.
 **Primary specs:** `07` §1–§2, §5; `05` §4.1; `02` FR-2, NFR-3; `04` E2.
 **Entry gate:** Phase 1 ✅ (S1.4 required).
 
 ### P2.T0 — Phase Start Ritual
-**Status:** ⬜
-- [ ] P2.T0.1 Complete §0.2 R1–R9.
+**Status:** ✅ Done — 2026-12-08
+- [x] P2.T0.1 Complete §0.2 R1–R9. _(R1–R6 read this session, unchanged except our own spec edits. R5 deep-read: 07 §1–§2, §5; 05 §4.1; 02 FR-2/NFR-3; 04 E2. R7: `main` @ fa6fbc6, clean. R8 baseline: lint ✅ typecheck ✅ unit 454/454 ✅. R9: S1.4 ✅; Phase 1 gate open for external reasons (see above).)_
 
 ### P2.T1 — S2.1 Nodes, path lookup and symlinks (P0, 8 pts)
-**Status:** ⬜
-- [ ] P2.T1.1 Write table-driven `tests/unit/vfs/lookup.test.ts` (AC1 `/a/link/../z` → `/x/z`; AC2 `ELOOP` after 40 hops; AC3 `ENOTDIR`; AC4 `ENAMETOOLONG` > 4,096 bytes / > 255-byte segment, NUL → `ERR_INVALID_ARG_VALUE`; AC5 initial tree).
-- [ ] P2.T1.2 `src/vfs/nodes.ts`: `BaseNode`, `FileNode`, `DirNode`, `SymlinkNode`, `VFSNode` exactly per 05 §4.1 (`uid/gid 1000`, `atimeMs/mtimeMs/ctimeMs/birthtimeMs`, `nlink`); inode allocator starting at 2.
-- [ ] P2.T1.3 `MemoryVolume` constructor `{ budgetBytes, clock?, logger }`; private `lookup()` walker implementing 07 §2.2 rules 1–5 (`..` resolved **after** symlink expansion).
-- [ ] P2.T1.4 Initial tree (07 §2.3): `/` 0755, `/project` 0755, `/tmp` 1777, `/home/user` 0755, `/usr/local/bin` 0755 (shim entries `node`, `npm`, `npx`, `sh`), `/dev/{null,stdin,stdout,stderr,urandom}` special nodes, `/proc/self/` virtual marker.
-- [ ] P2.T1.5 Read API: `stat(path, {follow})`, `readFile`, `readdir(path, withTypes)`, `readlink`, `realpath`, `exists`.
+**Status:** ✅ Done — 2026-12-08
+- [x] P2.T1.1 Write table-driven `tests/unit/vfs/lookup.test.ts` (AC1 `/a/link/../z` → `/x/z`; AC2 `ELOOP` after 40 hops; AC3 `ENOTDIR`; AC4 `ENAMETOOLONG` > 4,096 bytes / > 255-byte segment, NUL → `ERR_INVALID_ARG_VALUE`; AC5 initial tree).
+- [x] P2.T1.2 `src/vfs/nodes.ts`: `BaseNode`, `FileNode`, `DirNode`, `SymlinkNode`, `VFSNode` exactly per 05 §4.1 (`uid/gid 1000`, `atimeMs/mtimeMs/ctimeMs/birthtimeMs`, `nlink`); inode allocator starting at 2.
+- [x] P2.T1.3 `MemoryVolume` constructor `{ budgetBytes, clock?, logger }`; private `lookup()` walker implementing 07 §2.2 rules 1–5 (`..` resolved **after** symlink expansion).
+- [x] P2.T1.4 Initial tree (07 §2.3): `/` 0755, `/project` 0755, `/tmp` 1777, `/home/user` 0755, `/usr/local/bin` 0755 (shim entries `node`, `npm`, `npx`, `sh`), `/dev/{null,stdin,stdout,stderr,urandom}` special nodes, `/proc/self/` virtual marker.
+- [x] P2.T1.5 Read API: `stat(path, {follow})`, `readFile`, `readdir(path, withTypes)`, `readlink`, `realpath`, `exists`.
 
 ### P2.T2 — S2.2 Mutating operations via `apply(VfsOp)` (P0, 8 pts)
 **Status:** ⬜
@@ -1197,6 +1198,7 @@ Count check: 5+5+5+6+6+6+7+7+7+6+5+5+6 = **76** ✔
 | 2026-12-08 | claude-opus-5-5 | P1.T3 (S1.3) | `vitest.config.ts` projects `unit` / `browser` (Chromium + Firefox, COOP/COEP) / `browser-degraded` (WebKit + Chromium, no headers), `inject('isolated')`, `NN_BROWSERS` override. `tests/browser/harness/atomics.browser.test.ts`. Fixture registry: `scripts/capture-registry-fixtures.mjs`, `tests/fixtures/registry/serve.mjs` (npm-style 404 without CORS, proxy mode with CORS), `is-number@7.0.0` captured (LFS). Coverage v8 with 80 % thresholds on vfs/threading/engine (`test:coverage`, main). `.github/workflows/ci.yml` (06 §9 + node-reference + release). Changesets init. `scripts/node-reference/run.mjs`. **Deviations:** (a) node-reference JSON is committed and CI fails on drift, rather than consumed as a CI artifact, so local runs have it too; (b) `.gitattributes` LFS pattern narrowed to `registry/{packuments,tarballs}/**` so `serve.mjs` stays plain text; (c) spec 04 S1.3 AC4 fixed to match 06 §9/15 §7 (E2E runs on main, not PRs), and `vitest.workspace.ts` → `test.projects`. | unit 12/12 ✅ · browser chromium ✅ · degraded webkit + chromium ✅ · firefox: CI | |
 | 2026-12-08 | claude-opus-5-5 | P1.T4 (S1.4) | `src/shared/{errors,error-catalogue,logger,path,encoding,hash,constants,vfs-types,protocol}.ts`; `scripts/gen-guards.ts` → `src/shared/protocol.guards.ts` (generated, 1.9k lines, exempt from the 500-line rule); `scripts/node-reference/path.gen.mjs` → `tests/fixtures/node-reference/path.json` (345 real-Node cases). Errors are checked against **live Node** (message, code, syscall, path, dest, key order, libuv descriptions); errno uses Linux values. Guards reject unknown keys, `__proto__`/`constructor`/`prototype` at any depth, and non-plain objects; caps per 08 §8.3; 10k-message fuzz smoke. **Spec updates:** 03 §1.3 adds `ERR_ARTIFACT_MISMATCH`, `ERR_EGRESS_BLOCKED`, `ERR_PACKAGE_NOT_FOUND`, `ERR_TAR_PATH`, `ERR_INTERNAL`; 08 §8.2 `ready` carries `build`; 08 §8.3 documents where shared payload types live; 11 §3.3 new table of relay/SW/bridge message names (`pong`, `need-port` relay→host, `pause {paused}`). | unit 446/446 ✅ · lint ✅ · typecheck ✅ · size ✅ | |
 | 2026-12-08 | claude-opus-5-5 | P1.T5 (S1.5) | `src/sdk/features.ts`: `detectFeatures(scope?)` (8 probes, each in try/catch; `moduleWorkers` via the options-getter trick with an invalid URL, so no worker is created; `atomicsWait`/`opfsSyncHandle` inferred on the main thread because they are worker-only APIs), `deriveMode`, `deriveRuntimeFeatures` (`syncSpawn`, `tailwindOxide`, `vite8`). Types exported from `src/index.ts`. Tests: `tests/unit/sdk/features.test.ts` (fake scopes), `tests/browser/sdk/features.browser.test.ts` (the main-thread inference is checked against a real worker probe). | unit 454/454 ✅ · browser chromium ✅ · degraded webkit + chromium ✅ · e2e chromium 6/6 + webkit 5/5 ✅ (M0 automated check passes in Chromium) · firefox: CI | **Phase 1 status:** every story is implemented. The exit gate is waiting on CI (Actions startup_failure, §19), Firefox, and the owner's manual M0 check. |
+| 2026-12-08 | claude-opus-5-5 | P2.T0, P2.T1 (S2.1) | `src/vfs/nodes.ts` (05 §4.1 nodes, full `mode` with `S_IF*` type bits, inode allocator from 2), `src/vfs/path-walk.ts` (physical segment walk: `..` applied after symlink expansion, 40-hop `ELOOP`, Linux trailing-slash rule, NUL → Node `TypeError` `ERR_INVALID_ARG_VALUE`, byte-length `ENAMETOOLONG`), `src/vfs/memory-volume.ts` (initial tree 07 §2.3 with shims + char devices + `/proc/self` marker; `stat/readFile/readdir/readlink/realpath/exists/usage`). `nodeCodedError()` added to `errors.ts`. The lookup table is cross-checked against the real filesystem. **Note:** macOS succeeds `realpath('file/')` where Linux returns `ENOTDIR`; those 2 cases are skipped on darwin and run on Linux CI. `lookup` lives in `path-walk.ts` (not a private method of `memory-volume.ts`) to stay under the 500-line limit. | unit 27/27 (+2 darwin-skipped) ✅ · lint ✅ · typecheck ✅ | |
 
 ---
 
