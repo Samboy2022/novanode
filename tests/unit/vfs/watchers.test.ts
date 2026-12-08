@@ -84,12 +84,12 @@ describe('S2.3 watchers', () => {
   it('a listener closing another watcher mid-flush stops the other one', async () => {
     const { vol, reg } = setup();
     const seen: string[] = [];
-    let b: { close(): void } | undefined;
+    const other: { handle?: { close(): void } } = {};
     reg.watch('/project/src', { recursive: true }, () => {
       seen.push('a');
-      b?.close();
+      other.handle?.close();
     });
-    b = reg.watch('/project/src', { recursive: true }, () => seen.push('b'));
+    other.handle = reg.watch('/project/src', { recursive: true }, () => seen.push('b'));
     vol.apply({ op: 'write', path: '/project/src/a/b.ts', data: enc.encode('x') });
     await tick();
     expect(seen).toEqual(['a']);

@@ -286,10 +286,10 @@ _Entry gate: Phase 1 is not ✅ only because of external blockers (Actions/LFS a
 - [x] P2.T3.3 Wire `MemoryVolume` `op` events → `WatchRegistry`; event `{ type, path, seq }`.
 
 ### P2.T4 — S2.4 Budgets, usage and memory-pressure (P0, 3 pts)
-**Status:** ⬜
-- [ ] P2.T4.1 `tests/unit/vfs/budget.test.ts` (AC1 `ENOSPC` with `ERR_MEMORY_BUDGET` hint, no partial write; AC2 one `memory-pressure` at ≥ 80 % until < 70 %; AC3 accurate `usage()` after deletes).
-- [ ] P2.T4.2 `bytesUsed` = Σ content + 64 B per node; compute delta before apply (07 §2.5).
-- [ ] P2.T4.3 Hysteresis flag; emit `memory-pressure` event; budget default 512 MiB, max 2,048 MiB (business rule 9).
+**Status:** ✅ Done — 2026-12-08
+- [x] P2.T4.1 `tests/unit/vfs/budget.test.ts` (AC1 `ENOSPC` with `ERR_MEMORY_BUDGET` hint, no partial write; AC2 one `memory-pressure` at ≥ 80 % until < 70 %; AC3 accurate `usage()` after deletes).
+- [x] P2.T4.2 `bytesUsed` = Σ content + 64 B per node; compute delta before apply (07 §2.5).
+- [x] P2.T4.3 Hysteresis flag; emit `memory-pressure` event; budget default 512 MiB, max 2,048 MiB (business rule 9).
 
 ### P2.T5 — S2.5 Binary snapshots and tree mount/export (P0, 5 pts)
 **Status:** ⬜
@@ -1201,6 +1201,7 @@ Count check: 5+5+5+6+6+6+7+7+7+6+5+5+6 = **76** ✔
 | 2026-12-08 | claude-opus-5-5 | P2.T0, P2.T1 (S2.1) | `src/vfs/nodes.ts` (05 §4.1 nodes, full `mode` with `S_IF*` type bits, inode allocator from 2), `src/vfs/path-walk.ts` (physical segment walk: `..` applied after symlink expansion, 40-hop `ELOOP`, Linux trailing-slash rule, NUL → Node `TypeError` `ERR_INVALID_ARG_VALUE`, byte-length `ENAMETOOLONG`), `src/vfs/memory-volume.ts` (initial tree 07 §2.3 with shims + char devices + `/proc/self` marker; `stat/readFile/readdir/readlink/realpath/exists/usage`). `nodeCodedError()` added to `errors.ts`. The lookup table is cross-checked against the real filesystem. **Note:** macOS succeeds `realpath('file/')` where Linux returns `ENOTDIR`; those 2 cases are skipped on darwin and run on Linux CI. `lookup` lives in `path-walk.ts` (not a private method of `memory-volume.ts`) to stay under the 500-line limit. | unit 27/27 (+2 darwin-skipped) ✅ · lint ✅ · typecheck ✅ | |
 | 2026-12-08 | claude-opus-5-5 | P2.T2 (S2.2) | `src/vfs/volume-core.ts` (state + journaled primitives: attachNew/attachLink/detach/move/setContent/setFields; undo closures replayed newest-first), `src/vfs/operations.ts` (10 ops, Linux semantics, Node syscall names/paths), `MemoryVolume.apply/applyBatch` (atomic, `seq` +1 per op, `op` events after commit, `batchIndex` on errors, budget check → rollback + `ENOSPC` with hint, memory-pressure hysteresis), `src/vfs/fd-table.ts` (lowest-free fd from 3, EMFILE at 1,024 incl. stdio, tracks the inode across renames via `renamed`, unlinked-file semantics). `scripts/node-reference/vfs-ops.gen.mjs` → 70 op×error cases from real `fs`; **all 70 match**. **Deviations/notes:** (a) Node's `rmSync` on a directory says `ERR_FS_EISDIR`; the volume keeps 07 §2.4's `EISDIR` and the fs polyfill (P6.T3) must convert; (b) reference generated on macOS, Linux CI will regenerate and diff; (c) `EBUSY` added to `SYSTEM_ERRORS`; (d) the walker, the core and the ops are split into `path-walk.ts`, `volume-core.ts` and `operations.ts` (500-line rule). | unit 568/568 (+2 darwin-skipped) ✅ · lint ✅ · typecheck ✅ | |
 | 2026-12-08 | claude-opus-5-5 | P2.T3 (S2.3) | `src/vfs/watchers.ts` `WatchRegistry`: `Map<physicalPath, Set<Watcher>>`, ancestor walk per change, per-watcher queue coalesced by (type, path) and flushed on a microtask, `close()` drops queued events, watch path resolved through symlinks, missing path → `ENOENT` syscall `watch`. Consumes the `changes` that `apply` reports (S2.2). | unit 9/9 ✅ (AC1 delivery measured < 5 ms) · lint ✅ · typecheck ✅ | |
+| 2026-12-08 | claude-opus-5-5 | P2.T4 (S2.4) | Budget check at commit (whole batch rolled back if over budget → `ENOSPC` syscall `write` + `hint` from `ERR_MEMORY_BUDGET`); `memory-pressure` at ≥ 80 %, re-armed below 70 % (`PRESSURE_REARM_RATIO`); `budgetBytesFromMb()` (default 512, > 2,048 → RangeError, business rule 9); constructor also refuses > 2,048 MiB. Also fixed the `prefer-const` lint error that #9 merged with (the merge command didn't stop on lint failure; the gate now uses `&&`). | unit 583/583 (+2 darwin-skipped) ✅ · lint ✅ · typecheck ✅ | |
 
 ---
 
