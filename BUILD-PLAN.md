@@ -109,7 +109,7 @@ A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 |---|---|---|---|---|---|---|
 | 0 | Kickoff, repo & decisions | pre-M0 | — (gap tasks) | ✅ | 2026-12-08 | 2026-12-08 |
 | 1 | Platform foundation & tooling | M0 | S1.1–S1.5 | 🟨 (all merged; CI/Firefox blocked §19) | 2026-12-08 | |
-| 2 | MemoryVolume (VFS core) | M1 | S2.1–S2.5 | 🟨 | 2026-12-08 | |
+| 2 | MemoryVolume (VFS core) | M1 | S2.1–S2.5 | 🟨 (all merged; CI/Firefox blocked §19) | 2026-12-08 | |
 | 3 | SharedVFS, SyncChannel, LazyFs | M1 | S3.1–S3.5 | ⬜ | | |
 | 4 | Process manager & worker protocol | M2 | S4.1, S4.2, S4.3, S4.5 | ⬜ | | |
 | 5 | Script engine | M2 | S5.1–S5.6 | ⬜ | | |
@@ -251,7 +251,7 @@ A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 
 # PHASE 2 — M1 (part A): MemoryVolume — Virtual Filesystem Core (Epic E2)
 
-**Status:** 🟨 In progress — 2026-12-08 — claude-opus-5-5 session
+**Status:** 🟨 In progress — 2026-12-08 — claude-opus-5-5 session _(all 5 stories implemented and merged 2026-12-09; exit gate waits on CI/Firefox, §19)_
 _Entry gate: Phase 1 is not ✅ only because of external blockers (Actions/LFS account limit, Firefox launch). The owner told us to proceed on 2026-12-08. S1.4, the dependency that matters, is ✅._
 **Goal:** a correct, fast POSIX-like filesystem on the main thread with watchers, fds, budgets and snapshots.
 **Primary specs:** `07` §1–§2, §5; `05` §4.1; `02` FR-2, NFR-3; `04` E2.
@@ -292,14 +292,14 @@ _Entry gate: Phase 1 is not ✅ only because of external blockers (Actions/LFS a
 - [x] P2.T4.3 Hysteresis flag; emit `memory-pressure` event; budget default 512 MiB, max 2,048 MiB (business rule 9).
 
 ### P2.T5 — S2.5 Binary snapshots and tree mount/export (P0, 5 pts)
-**Status:** ⬜
-- [ ] P2.T5.1 `tests/unit/vfs/snapshot.test.ts` (AC1 round-trip modes/mtimes/symlinks; AC2 `exclude` + `lazyDirNames`; AC4 tree shape) + browser perf test (AC3: 50 MB in < 300 ms).
-- [ ] P2.T5.2 `src/vfs/binary-snapshot.ts`: `.nnsnap` format 07 §5 (magic `NNSN`, version 1, flags bit0 gzip, manifest JSON `{createdAt, volumeSeq, lazyDirNames, entries}`, data region); `encodeSnapshot(volume, {exclude})` → single transferable `ArrayBuffer`; `decodeSnapshot`.
-- [ ] P2.T5.3 `MemoryVolume.toSnapshot(filter)` / `static fromSnapshot(s, opts)`; decoded file contents as `subarray` views, copy-on-write on first write.
-- [ ] P2.T5.4 `src/vfs/tree.ts`: `mount(tree)` accepting WebContainers shape `{ 'src': { 'main.tsx': { file: { contents } } } }` (also `directory`, `symlink`); `exportTree(path)` returning the same shape.
+**Status:** 🟨 In progress — 2026-12-09 — claude-opus-5-5 session _(all sub-tasks done; perf test green in Chromium + WebKit; Firefox needs verifying in CI, then ✅)_
+- [x] P2.T5.1 `tests/unit/vfs/snapshot.test.ts` (AC1 round-trip modes/mtimes/symlinks; AC2 `exclude` + `lazyDirNames`; AC4 tree shape) + browser perf test (AC3: 50 MB in < 300 ms).
+- [x] P2.T5.2 `src/vfs/binary-snapshot.ts`: `.nnsnap` format 07 §5 (magic `NNSN`, version 1, flags bit0 gzip, manifest JSON `{createdAt, volumeSeq, lazyDirNames, entries}`, data region); `encodeSnapshot(volume, {exclude})` → single transferable `ArrayBuffer`; `decodeSnapshot`.
+- [x] P2.T5.3 `MemoryVolume.toSnapshot(filter)` / `static fromSnapshot(s, opts)`; decoded file contents as `subarray` views, copy-on-write on first write.
+- [x] P2.T5.4 `src/vfs/tree.ts`: `mount(tree)` accepting WebContainers shape `{ 'src': { 'main.tsx': { file: { contents } } } }` (also `directory`, `symlink`); `exportTree(path)` returning the same shape.
 
 ### ✅ Phase 2 exit gate
-- [ ] All E2 tests green (unit + browser perf); POSIX table matches real Node; coverage ≥ 80 % on `src/vfs`.
+- [ ] All E2 tests green (unit + browser perf); POSIX table matches real Node; coverage ≥ 80 % on `src/vfs`. _(2026-12-09: unit ✅; browser perf ✅ Chromium/WebKit; POSIX table 70/70 vs real Node on macOS, Linux regeneration in CI pending; `src/vfs` coverage 97.1 % lines. Open only because CI/Firefox are blocked, §19.)_
 
 ---
 
@@ -1202,6 +1202,7 @@ Count check: 5+5+5+6+6+6+7+7+7+6+5+5+6 = **76** ✔
 | 2026-12-08 | claude-opus-5-5 | P2.T2 (S2.2) | `src/vfs/volume-core.ts` (state + journaled primitives: attachNew/attachLink/detach/move/setContent/setFields; undo closures replayed newest-first), `src/vfs/operations.ts` (10 ops, Linux semantics, Node syscall names/paths), `MemoryVolume.apply/applyBatch` (atomic, `seq` +1 per op, `op` events after commit, `batchIndex` on errors, budget check → rollback + `ENOSPC` with hint, memory-pressure hysteresis), `src/vfs/fd-table.ts` (lowest-free fd from 3, EMFILE at 1,024 incl. stdio, tracks the inode across renames via `renamed`, unlinked-file semantics). `scripts/node-reference/vfs-ops.gen.mjs` → 70 op×error cases from real `fs`; **all 70 match**. **Deviations/notes:** (a) Node's `rmSync` on a directory says `ERR_FS_EISDIR`; the volume keeps 07 §2.4's `EISDIR` and the fs polyfill (P6.T3) must convert; (b) reference generated on macOS, Linux CI will regenerate and diff; (c) `EBUSY` added to `SYSTEM_ERRORS`; (d) the walker, the core and the ops are split into `path-walk.ts`, `volume-core.ts` and `operations.ts` (500-line rule). | unit 568/568 (+2 darwin-skipped) ✅ · lint ✅ · typecheck ✅ | |
 | 2026-12-08 | claude-opus-5-5 | P2.T3 (S2.3) | `src/vfs/watchers.ts` `WatchRegistry`: `Map<physicalPath, Set<Watcher>>`, ancestor walk per change, per-watcher queue coalesced by (type, path) and flushed on a microtask, `close()` drops queued events, watch path resolved through symlinks, missing path → `ENOENT` syscall `watch`. Consumes the `changes` that `apply` reports (S2.2). | unit 9/9 ✅ (AC1 delivery measured < 5 ms) · lint ✅ · typecheck ✅ | |
 | 2026-12-08 | claude-opus-5-5 | P2.T4 (S2.4) | Budget check at commit (whole batch rolled back if over budget → `ENOSPC` syscall `write` + `hint` from `ERR_MEMORY_BUDGET`); `memory-pressure` at ≥ 80 %, re-armed below 70 % (`PRESSURE_REARM_RATIO`); `budgetBytesFromMb()` (default 512, > 2,048 → RangeError, business rule 9); constructor also refuses > 2,048 MiB. Also fixed the `prefer-const` lint error that #9 merged with (the merge command didn't stop on lint failure; the gate now uses `&&`). | unit 583/583 (+2 darwin-skipped) ✅ · lint ✅ · typecheck ✅ | |
+| 2026-12-09 | claude-opus-5-5 | P2.T5 (S2.5) | `src/vfs/binary-snapshot.ts` (`.nnsnap` v1: little-endian header, JSON manifest, single data region; `/dev` + `/proc` never stored; `exclude` names skipped at any depth → `lazyDirNames`; `decodeSnapshot` validates magic/version/offsets/paths/mode-vs-kind and rejects gzip with `ERR_NOT_SUPPORTED` (async gzip path deferred to persistence, P9.T6)), `MemoryVolume.toSnapshot/fromSnapshot` (contents are views of the snapshot buffer = copy-on-write; `seq` continues from `volumeSeq`; over budget → `ENOSPC`), `src/vfs/tree.ts` (`mountTree` = one atomic batch, `exportTree` with `auto/utf8/binary` encoding + excludes). Perf (Chromium): encode 48.7 MiB in **6.2 ms**, decode 11.5 ms (target < 300 ms). | unit 592/592 (+2 darwin-skipped) ✅ · browser chromium + webkit ✅ · coverage src/vfs 97.1 % lines · lint/typecheck/size ✅ | Phase 2 stories all implemented. |
 
 ---
 

@@ -12,7 +12,8 @@ import { DEFAULT_BUDGET_MB, MAX_BUDGET_MB, MEMORY_PRESSURE_RATIO } from '../shar
 import { ERROR_CATALOGUE, systemError, type SystemError } from '../shared/errors';
 import type { Logger } from '../shared/logger';
 import type { VfsOp } from '../shared/vfs-types';
-import { S_IFCHR, S_IFMT, createDir, createFile, isCharDevice, nodeSize, type DirNode, type Inode, type VFSNode } from './nodes';
+import { decodeSnapshot, encodeSnapshot, type EncodeOptions, type VFSBinarySnapshot } from './binary-snapshot';
+import { S_IFCHR, S_IFMT, createDir, createFile, createSymlink, isCharDevice, nodeSize, type DirNode, type Inode, type VFSNode } from './nodes';
 import { applyOp, type Change, type OpContext } from './operations';
 import { VolumeCore } from './volume-core';
 
@@ -236,6 +237,58 @@ export class MemoryVolume {
     return () => {
       set.delete(fn);
     };
+  }
+
+  // ── Snapshots (07 §5, S2.5) ──────────────────────────────────────────────────────────────
+
+  /**
+   * Encodes the volume (07 §5). Pass a filter `(path) => boolean`, or encode options such as
+   * `{ exclude: ['node_modules', '.vite', 'dist'] }`.
+   */
+  toSnapshot(filter?: ((path: string) => boolean) | EncodeOptions): VFSBinarySnapshot {
+    return encodeSnapshot(this, typeof filter === 'function' ? { filter } : (filter ?? {}));
+  }
+
+  /**
+   * Restores a volume from a snapshot. File contents are views into the snapshot buffer; since
+   * contents are never mutated in place, the first write simply replaces the view (copy-on-write).
+   * `seq` continues from the snapshot's `volumeSeq`. Over-budget snapshots throw `ENOSPC`.
+   */
+  static fromSnapshot(snapshot: VFSBinarySnapshot, opts: MemoryVolumeOptions): MemoryVolume {
+    const { manifest, data } = decodeSnapshot(snapshot);
+    const vol = new MemoryVolume(opts);
+    const core = vol.core;
+    for (const e of manifest.entries) {
+      if (e.p === '/') {
+        core.root.mode = e.m;
+        core.root.mtimeMs = e.t;
+        continue;
+      }
+      const cut = e.p.lastIndexOf('/');
+      const parent = core.existing(cut === 0 ? '/' : e.p.slice(0, cut), false, 'open').node;
+      if (parent.kind !== 'dir') throw systemError('ENOTDIR', 'open', e.p);
+      const name = e.p.slice(cut + 1);
+      const existing = parent.children.get(name);
+      if (existing?.kind === 'dir' && e.k === 'd') {
+        existing.mode = e.m;
+        existing.mtimeMs = e.t;
+        continue;
+      }
+      if (existing) core.detach(parent, name);
+      const ino = core.inodes.allocate();
+      const node: VFSNode =
+        e.k === 'f'
+          ? createFile(ino, e.m, e.t, data.subarray(e.o!, e.o! + e.n!), e.m & S_IFMT)
+          : e.k === 'd'
+            ? createDir(ino, e.m, e.t)
+            : createSymlink(ino, e.s!, e.t);
+      node.mode = e.m;
+      core.attachNew(parent, name, node);
+    }
+    vol.seqValue = manifest.volumeSeq;
+    if (core.bytes > vol.budgetBytes) throw vol.budgetError([{ op: 'write', path: '/', data: new Uint8Array(0) }]);
+    vol.log.info('restored snapshot', { entries: manifest.entries.length, bytes: core.bytes, lazyDirs: manifest.lazyDirNames.length });
+    return vol;
   }
 
   // ── Reads ────────────────────────────────────────────────────────────────────────────────
