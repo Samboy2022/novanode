@@ -140,14 +140,14 @@ A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 - [x] P0.T1.2 Write a 10-line summary of the architecture in §18 in your own words, to show you understood it.
 
 ### P0.T2 — Repository initialisation
-**Status:** 🟨 In progress — 2026-12-08 — claude-opus-5-5 session (only P0.T2.6 remaining: needs owner confirmation)
+**Status:** ⛔ Blocked — `main` protection needs GitHub Pro or a public repo (P0.T2.6) — 2026-12-08
 - [x] P0.T2.1 `git init`; default branch `main`; add `.gitignore` (`node_modules/`, `dist/`, `.certs/`, `coverage/`, `playwright-report/`, `test-results/`, `.DS_Store`).
 - [x] P0.T2.2 Install Git LFS; `.gitattributes` tracking `tests/fixtures/**/*.tgz`, `*.wasm`, `tests/fixtures/registry/**`.
 - [x] P0.T2.3 **Spec location references fixed (2026-12-08):** the specs stay in `./specs/`; `CLAUDE.md`, `00-README.md`, `specs/05-ARCHITECTURE.md` §3 and `specs/contex.md` now point to the correct paths. If files are ever moved, update all of these together.
 - [x] P0.T2.4 `CLAUDE.md` has a "Where the documents live" table pointing to `BUILD-PLAN.md` and tells agents to update task statuses (2026-12-08).
 - [x] P0.T2.4a Add a root `README.md` (short project intro + links to `00-README.md`, `CLAUDE.md`, `BUILD-PLAN.md`) for GitHub.
 - [x] P0.T2.5 First commit: `chore: import specification pack and build plan`.
-- [ ] P0.T2.6 Create the GitHub remote (`Samboy2022/novanode` per 06 §2, or the owner's chosen org); push `main`; protect `main` (PR + CI required).
+- [ ] P0.T2.6 Create the GitHub remote (`Samboy2022/novanode` per 06 §2, or the owner's chosen org); push `main`; protect `main` (PR + CI required). _(2026-12-08: private repo https://github.com/Samboy2022/novanode created, `main` + `chore/p0-kickoff` pushed. **Protection blocked**: GitHub returns 403 for branch protection on a private repo without Pro (§19). Required CI checks are added once S1.3 creates the workflow.)_
 
 ### P0.T3 — Toolchain & version verification (`docs/VERSIONS.md`)
 **Status:** ✅ Done — 2026-12-08
@@ -165,8 +165,8 @@ A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 - [x] P0.T4.5 `0005-protocol-guards.md`: hand-rolled generated guards, no zod (05 §2 layer rule 4).
 
 ### P0.T5 — Project management setup
-**Status:** 🟨 In progress — 2026-12-08 — claude-opus-5-5 session (P0.T5.1 needs the GitHub remote from P0.T2.6)
-- [ ] P0.T5.1 Create GitHub labels: `M0`…`M7`, `epic:E1`…`epic:E13`, `P0`/`P1`/`P2`, `gap`, `blocked`, `security`.
+**Status:** ✅ Done — 2026-12-08 _(P0.T5.2 optional, skipped)_
+- [x] P0.T5.1 Create GitHub labels: `M0`…`M7`, `epic:E1`…`epic:E13`, `P0`/`P1`/`P2`, `gap`, `blocked`, `security`.
 - [ ] P0.T5.2 (Optional) Create one issue per story from 04, linking FR ids and this plan's task id.
 - [x] P0.T5.3 Create `docs/adr/`, `docs/errors/` (error pages), `spikes/`, `examples/`, `tests/{unit,browser,e2e,compat,fixtures,perf}` empty dirs with `.gitkeep`.
 
@@ -1190,6 +1190,7 @@ Count check: 5+5+5+6+6+6+7+7+7+6+5+5+6 = **76** ✔
 |---|---|---|---|---|---|
 | 2026-12-08 | setup session | P0.T2.3, P0.T2.4 | Fixed document path references in `CLAUDE.md`, `00-README.md`, `specs/05-ARCHITECTURE.md` §3, `specs/contex.md` (superseded banner) | n/a (no code yet) | Specs stay in `specs/` |
 | 2026-12-08 | claude-opus-5-5 | P0.T1–P0.T5 | Phase 0 ritual R1–R7 ✅ (R8 n/a). `git init` (main) + LFS + `.gitignore`/`.gitattributes`; root `README.md`; first commit `chore: import specification pack and build plan`; branch `chore/p0-kickoff` with `docs/VERSIONS.md`, ADRs 0000–0005, empty dirs. Installed git-lfs 3.8.1 + mkcert 1.4.4. | n/a (no code yet) | Pending owner: P0.T2.6 GitHub remote + protection, P0.T5.1 labels. Version drift question added to §19. |
+| 2026-12-08 | claude-opus-5-5 | P0.T2.6, P0.T5.1 | Private repo `Samboy2022/novanode` created; `main` + `chore/p0-kickoff` pushed; 27 labels created. Branch protection blocked (403, plan). | n/a | Phase 0 exit gate is met once the P0 PR is merged into `main`. |
 | 2026-12-08 | claude-opus-5-5 | P0.T1.2 | **Architecture summary (own words):** (1) NovaNode is a micro-kernel in one browser tab: the main thread is the kernel and never runs guest code or blocks. (2) `MemoryVolume` is the single writer of a POSIX in-memory FS; every mutation is a `VfsOp` through `apply`. (3) It mirrors into `SharedVFS` (layout v2: 64-B header, FNV hash index, 272-B entries, append-only data, seqlock) so workers read synchronously without messages. (4) Workers write and make other blocking calls through `SyncChannel` (64 × 16 KiB slots, `Atomics.wait` in the worker, notify-only kernel). (5) Each process is a single-use Web Worker from a warm `WorkerPool`, driven by `ProcessManager` over the typed, guard-validated protocol in `protocol.ts`. (6) Inside a worker, `ScriptEngine` resolves Node-style, strips TS by blanking, turns ESM into runtime calls, evaluates with `new Function`, and `EventLoopTracker` decides when to exit. (7) Node built-ins are lazy polyfills; native tools (esbuild, rollup, rolldown, lightningcss, oxide) swap to WASM builds via a WASI host. (8) `listen()` claims a virtual port; a Service Worker on a separate preview origin, wired through a relay iframe and a per-tab MessagePort, routes `/__virtual__/{id}/{port}/…` through `RequestProxy` to the owning worker, and WebSockets go through the preview bridge's `VirtualWebSocket`. (9) npm resolution, fetch and extraction run in the kernel's `DependencyInstaller` with IDB caches; the `npm` CLI and the bash shell are worker processes that talk to xterm via `TerminalBridge`. (10) Without `SharedArrayBuffer` the runtime is honestly `degraded`: snapshot + lazy FS, no sync spawn, no WASI threads/Tailwind 4. | n/a | |
 
 ---
@@ -1201,5 +1202,6 @@ Count check: 5+5+5+6+6+6+7+7+7+6+5+5+6 = **76** ✔
 | 2026-12-08 | P0.T2.3 | `CLAUDE.md` says specs live in `docs/specs/`; repository has them in `./specs/` and `00-README.md` at root. | maintainer | Files stay in `specs/`; all references updated to match | 2026-12-08 |
 | 2026-12-08 | P0.T4.2 | `specs/contex.md` (earlier draft) conflicts with 07 on SharedVFS layout (v1 vs v2) and SyncChannel slot offsets. | maintainer | 07 wins (ADR 0001) | |
 | 2026-12-08 | P0.T3 / P1.T1 | npm now has newer majors than the specs target: TypeScript 7.0.2 (native compiler), Vitest 5.1.2, `@xterm/xterm` 6.0.0, ESLint 10, `eslint-plugin-boundaries` 7, `@noble/*` 2, pako 3, size-limit 14, changesets 3. Stay on the spec majors or adopt the new ones? | maintainer | Default for now: pin the spec majors (`docs/VERSIONS.md`). Adopting a newer major needs an ADR. | |
+| 2026-12-08 | P0.T2.6 | Branch protection / rulesets on `main` return 403 because the repo is private on a free plan. | maintainer | Options: upgrade to GitHub Pro, make the repo public, or accept: by convention all work goes through PRs. | |
 | 2026-12-08 | P10.T2 / P14.T1 | Vite 8 (Rolldown WASI) feasibility unknown until spike S9.1. | maintainer | ADR 0003 go/no-go | |
 | 2026-12-08 | P13.T2.5 | Threat T2 (guest workers on host origin) — implement S13.6 or accept risk? | maintainer | ADR 0004 | |
