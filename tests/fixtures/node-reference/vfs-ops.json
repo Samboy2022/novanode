@@ -1,0 +1,2258 @@
+{
+  "node": "v22",
+  "generator": "vfs-ops.gen.mjs",
+  "cases": {
+    "fixture": [
+      {
+        "path": "/f",
+        "kind": "file",
+        "content": "hello"
+      },
+      {
+        "path": "/d",
+        "kind": "dir"
+      },
+      {
+        "path": "/d/x",
+        "kind": "file",
+        "content": "x"
+      },
+      {
+        "path": "/e",
+        "kind": "dir"
+      },
+      {
+        "path": "/l",
+        "kind": "symlink",
+        "target": "f"
+      },
+      {
+        "path": "/dl",
+        "kind": "symlink",
+        "target": "d"
+      },
+      {
+        "path": "/broken",
+        "kind": "symlink",
+        "target": "nope"
+      }
+    ],
+    "umask": 18,
+    "platform": "darwin",
+    "list": [
+      {
+        "op": {
+          "op": "write",
+          "path": "/n",
+          "data": "new",
+          "flag": "w"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          },
+          {
+            "path": "/n",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "new"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "write",
+          "path": "/f",
+          "data": "over",
+          "flag": "w"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "over"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "write",
+          "path": "/d",
+          "data": "x",
+          "flag": "w"
+        },
+        "error": {
+          "code": "EISDIR",
+          "syscall": "open",
+          "path": "/d"
+        }
+      },
+      {
+        "op": {
+          "op": "write",
+          "path": "/m/n",
+          "data": "x",
+          "flag": "w"
+        },
+        "error": {
+          "code": "ENOENT",
+          "syscall": "open",
+          "path": "/m/n"
+        }
+      },
+      {
+        "op": {
+          "op": "write",
+          "path": "/f/x",
+          "data": "x",
+          "flag": "w"
+        },
+        "error": {
+          "code": "ENOTDIR",
+          "syscall": "open",
+          "path": "/f/x"
+        }
+      },
+      {
+        "op": {
+          "op": "write",
+          "path": "/f",
+          "data": "x",
+          "flag": "wx"
+        },
+        "error": {
+          "code": "EEXIST",
+          "syscall": "open",
+          "path": "/f"
+        }
+      },
+      {
+        "op": {
+          "op": "write",
+          "path": "/n",
+          "data": "x",
+          "flag": "wx"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          },
+          {
+            "path": "/n",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "write",
+          "path": "/f",
+          "data": " world",
+          "flag": "a"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello world"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "write",
+          "path": "/n",
+          "data": "appended",
+          "flag": "a"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          },
+          {
+            "path": "/n",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "appended"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "write",
+          "path": "/l",
+          "data": "via link",
+          "flag": "w"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "via link"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "write",
+          "path": "/broken",
+          "data": "created",
+          "flag": "w"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          },
+          {
+            "path": "/nope",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "created"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "write",
+          "path": "/broken",
+          "data": "x",
+          "flag": "wx"
+        },
+        "error": {
+          "code": "EEXIST",
+          "syscall": "open",
+          "path": "/broken"
+        }
+      },
+      {
+        "op": {
+          "op": "write",
+          "path": "/dl/y",
+          "data": "through dir link",
+          "flag": "w"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/d/y",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "through dir link"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "write",
+          "path": "/n",
+          "data": "x",
+          "flag": "w",
+          "mode": 384
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          },
+          {
+            "path": "/n",
+            "kind": "file",
+            "perm": 384,
+            "nlink": 1,
+            "content": "x"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "mkdir",
+          "path": "/n",
+          "recursive": false
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          },
+          {
+            "path": "/n",
+            "kind": "dir",
+            "perm": 493
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "mkdir",
+          "path": "/n",
+          "recursive": false,
+          "mode": 448
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          },
+          {
+            "path": "/n",
+            "kind": "dir",
+            "perm": 448
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "mkdir",
+          "path": "/f",
+          "recursive": false
+        },
+        "error": {
+          "code": "EEXIST",
+          "syscall": "mkdir",
+          "path": "/f"
+        }
+      },
+      {
+        "op": {
+          "op": "mkdir",
+          "path": "/e",
+          "recursive": false
+        },
+        "error": {
+          "code": "EEXIST",
+          "syscall": "mkdir",
+          "path": "/e"
+        }
+      },
+      {
+        "op": {
+          "op": "mkdir",
+          "path": "/m/n",
+          "recursive": false
+        },
+        "error": {
+          "code": "ENOENT",
+          "syscall": "mkdir",
+          "path": "/m/n"
+        }
+      },
+      {
+        "op": {
+          "op": "mkdir",
+          "path": "/m/n/o",
+          "recursive": true
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          },
+          {
+            "path": "/m",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/m/n",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/m/n/o",
+            "kind": "dir",
+            "perm": 493
+          }
+        ],
+        "result": "/m"
+      },
+      {
+        "op": {
+          "op": "mkdir",
+          "path": "/d",
+          "recursive": true
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "mkdir",
+          "path": "/f",
+          "recursive": true
+        },
+        "error": {
+          "code": "EEXIST",
+          "syscall": "mkdir",
+          "path": "/f"
+        }
+      },
+      {
+        "op": {
+          "op": "mkdir",
+          "path": "/f/x",
+          "recursive": true
+        },
+        "error": {
+          "code": "ENOTDIR",
+          "syscall": "mkdir",
+          "path": "/f/x"
+        }
+      },
+      {
+        "op": {
+          "op": "mkdir",
+          "path": "/l",
+          "recursive": false
+        },
+        "error": {
+          "code": "EEXIST",
+          "syscall": "mkdir",
+          "path": "/l"
+        }
+      },
+      {
+        "op": {
+          "op": "mkdir",
+          "path": "/broken",
+          "recursive": false
+        },
+        "error": {
+          "code": "EEXIST",
+          "syscall": "mkdir",
+          "path": "/broken"
+        }
+      },
+      {
+        "op": {
+          "op": "mkdir",
+          "path": "/dl/new",
+          "recursive": true
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/new",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ],
+        "result": "/dl/new"
+      },
+      {
+        "op": {
+          "op": "rm",
+          "path": "/f",
+          "recursive": false,
+          "force": false
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "rm",
+          "path": "/d",
+          "recursive": false,
+          "force": false
+        },
+        "error": {
+          "code": "ERR_FS_EISDIR",
+          "syscall": "rm",
+          "path": "/d"
+        }
+      },
+      {
+        "op": {
+          "op": "rm",
+          "path": "/d",
+          "recursive": true,
+          "force": false
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "rm",
+          "path": "/e",
+          "recursive": false,
+          "force": false
+        },
+        "error": {
+          "code": "ERR_FS_EISDIR",
+          "syscall": "rm",
+          "path": "/e"
+        }
+      },
+      {
+        "op": {
+          "op": "rm",
+          "path": "/missing",
+          "recursive": false,
+          "force": false
+        },
+        "error": {
+          "code": "ENOENT",
+          "syscall": "lstat",
+          "path": "/missing"
+        }
+      },
+      {
+        "op": {
+          "op": "rm",
+          "path": "/missing",
+          "recursive": false,
+          "force": true
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "rm",
+          "path": "/l",
+          "recursive": false,
+          "force": false
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "rm",
+          "path": "/dl",
+          "recursive": true,
+          "force": false
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "rm",
+          "path": "/broken",
+          "recursive": false,
+          "force": false
+        },
+        "tree": [
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "rmdir",
+          "path": "/e"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "rmdir",
+          "path": "/d"
+        },
+        "error": {
+          "code": "ENOTEMPTY",
+          "syscall": "rmdir",
+          "path": "/d"
+        }
+      },
+      {
+        "op": {
+          "op": "rmdir",
+          "path": "/f"
+        },
+        "error": {
+          "code": "ENOTDIR",
+          "syscall": "rmdir",
+          "path": "/f"
+        }
+      },
+      {
+        "op": {
+          "op": "rmdir",
+          "path": "/missing"
+        },
+        "error": {
+          "code": "ENOENT",
+          "syscall": "rmdir",
+          "path": "/missing"
+        }
+      },
+      {
+        "op": {
+          "op": "rmdir",
+          "path": "/dl"
+        },
+        "error": {
+          "code": "ENOTDIR",
+          "syscall": "rmdir",
+          "path": "/dl"
+        }
+      },
+      {
+        "op": {
+          "op": "rename",
+          "from": "/f",
+          "to": "/g"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/g",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "rename",
+          "from": "/f",
+          "to": "/d"
+        },
+        "error": {
+          "code": "EISDIR",
+          "syscall": "rename",
+          "path": "/f",
+          "dest": "/d"
+        }
+      },
+      {
+        "op": {
+          "op": "rename",
+          "from": "/d",
+          "to": "/f"
+        },
+        "error": {
+          "code": "ENOTDIR",
+          "syscall": "rename",
+          "path": "/d",
+          "dest": "/f"
+        }
+      },
+      {
+        "op": {
+          "op": "rename",
+          "from": "/d",
+          "to": "/e"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/e/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "rename",
+          "from": "/e",
+          "to": "/d"
+        },
+        "error": {
+          "code": "ENOTEMPTY",
+          "syscall": "rename",
+          "path": "/e",
+          "dest": "/d"
+        }
+      },
+      {
+        "op": {
+          "op": "rename",
+          "from": "/d",
+          "to": "/d/sub"
+        },
+        "error": {
+          "code": "EINVAL",
+          "syscall": "rename",
+          "path": "/d",
+          "dest": "/d/sub"
+        }
+      },
+      {
+        "op": {
+          "op": "rename",
+          "from": "/missing",
+          "to": "/x"
+        },
+        "error": {
+          "code": "ENOENT",
+          "syscall": "rename",
+          "path": "/missing",
+          "dest": "/x"
+        }
+      },
+      {
+        "op": {
+          "op": "rename",
+          "from": "/f",
+          "to": "/m/x"
+        },
+        "error": {
+          "code": "ENOENT",
+          "syscall": "rename",
+          "path": "/f",
+          "dest": "/m/x"
+        }
+      },
+      {
+        "op": {
+          "op": "rename",
+          "from": "/l",
+          "to": "/l2"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l2",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "rename",
+          "from": "/f",
+          "to": "/f"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "rename",
+          "from": "/f",
+          "to": "/d/x"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "rename",
+          "from": "/d/x",
+          "to": "/e/x"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/e/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "symlink",
+          "target": "f",
+          "path": "/s"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          },
+          {
+            "path": "/s",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "symlink",
+          "target": "/abs/target",
+          "path": "/s"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          },
+          {
+            "path": "/s",
+            "kind": "symlink",
+            "target": "/abs/target"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "symlink",
+          "target": "f",
+          "path": "/f"
+        },
+        "error": {
+          "code": "EEXIST",
+          "syscall": "symlink",
+          "path": "f",
+          "dest": "/f"
+        }
+      },
+      {
+        "op": {
+          "op": "symlink",
+          "target": "f",
+          "path": "/m/s"
+        },
+        "error": {
+          "code": "ENOENT",
+          "syscall": "symlink",
+          "path": "f",
+          "dest": "/m/s"
+        }
+      },
+      {
+        "op": {
+          "op": "link",
+          "existing": "/f",
+          "path": "/h"
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 2,
+            "content": "hello"
+          },
+          {
+            "path": "/h",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 2,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "link",
+          "existing": "/d",
+          "path": "/h"
+        },
+        "error": {
+          "code": "EPERM",
+          "syscall": "link",
+          "path": "/d",
+          "dest": "/h"
+        }
+      },
+      {
+        "op": {
+          "op": "link",
+          "existing": "/missing",
+          "path": "/h"
+        },
+        "error": {
+          "code": "ENOENT",
+          "syscall": "link",
+          "path": "/missing",
+          "dest": "/h"
+        }
+      },
+      {
+        "op": {
+          "op": "link",
+          "existing": "/f",
+          "path": "/d"
+        },
+        "error": {
+          "code": "EEXIST",
+          "syscall": "link",
+          "path": "/f",
+          "dest": "/d"
+        }
+      },
+      {
+        "op": {
+          "op": "chmod",
+          "path": "/f",
+          "mode": 384
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 384,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "chmod",
+          "path": "/d",
+          "mode": 448
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 448
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "chmod",
+          "path": "/l",
+          "mode": 416
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 416,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "chmod",
+          "path": "/missing",
+          "mode": 384
+        },
+        "error": {
+          "code": "ENOENT",
+          "syscall": "chmod",
+          "path": "/missing"
+        }
+      },
+      {
+        "op": {
+          "op": "utimes",
+          "path": "/f",
+          "atimeMs": 1600000000000,
+          "mtimeMs": 1600000001000
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ],
+        "times": {
+          "atimeMs": 1600000000000,
+          "mtimeMs": 1600000001000
+        }
+      },
+      {
+        "op": {
+          "op": "utimes",
+          "path": "/missing",
+          "atimeMs": 1,
+          "mtimeMs": 1
+        },
+        "error": {
+          "code": "ENOENT",
+          "syscall": "utime",
+          "path": "/missing"
+        }
+      },
+      {
+        "op": {
+          "op": "truncate",
+          "path": "/f",
+          "len": 2
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "he"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "truncate",
+          "path": "/f",
+          "len": 8
+        },
+        "tree": [
+          {
+            "path": "/broken",
+            "kind": "symlink",
+            "target": "nope"
+          },
+          {
+            "path": "/d",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/d/x",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "x"
+          },
+          {
+            "path": "/dl",
+            "kind": "symlink",
+            "target": "d"
+          },
+          {
+            "path": "/e",
+            "kind": "dir",
+            "perm": 493
+          },
+          {
+            "path": "/f",
+            "kind": "file",
+            "perm": 420,
+            "nlink": 1,
+            "content": "hello\u0000\u0000\u0000"
+          },
+          {
+            "path": "/l",
+            "kind": "symlink",
+            "target": "f"
+          }
+        ]
+      },
+      {
+        "op": {
+          "op": "truncate",
+          "path": "/d",
+          "len": 0
+        },
+        "error": {
+          "code": "EISDIR",
+          "syscall": "open",
+          "path": "/d"
+        }
+      },
+      {
+        "op": {
+          "op": "truncate",
+          "path": "/missing",
+          "len": 0
+        },
+        "error": {
+          "code": "ENOENT",
+          "syscall": "open",
+          "path": "/missing"
+        }
+      }
+    ]
+  }
+}

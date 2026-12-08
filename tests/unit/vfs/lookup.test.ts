@@ -9,7 +9,7 @@ import { codeOf, makeVolume } from './helpers';
 
 /** Inserts nodes directly (S2.1 has no `apply` yet; S2.2 tests the ops). */
 function seed(vol: MemoryVolume, spec: Record<string, { dir: true } | { file: string } | { link: string }>): void {
-  const root = (vol as unknown as { root: DirNode }).root;
+  const root = vol.core.root as DirNode;
   let ino = 1000;
   for (const [path, what] of Object.entries(spec)) {
     const parts = path.split('/').filter(Boolean);

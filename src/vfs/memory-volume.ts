@@ -3,25 +3,20 @@
  * 07 §2). Lives on the main thread (kernel). Workers read through SharedVFS and write by sending
  * `VfsOp`s that the kernel applies here.
  *
- * S2.1: nodes, lookup, initial tree, read API.
+ * - `apply` / `applyBatch` are the only mutation entry points. Both are atomic (undo journal).
+ * - `seq` increases by one per successful op; listeners get `op` events after commit (S2.2 AC4).
+ * - Usage is capped by `budgetBytes` (`ENOSPC` with the `ERR_MEMORY_BUDGET` hint, no partial write)
+ *   and `memory-pressure` fires once when usage reaches 80 %, re-arming below 70 % (S2.4).
  */
-import { NODE_OVERHEAD_BYTES } from '../shared/constants';
-import { systemError } from '../shared/errors';
+import { MEMORY_PRESSURE_RATIO } from '../shared/constants';
+import { ERROR_CATALOGUE, systemError, type SystemError } from '../shared/errors';
 import type { Logger } from '../shared/logger';
-import { DEFAULT_CWD } from '../shared/path';
-import {
-  InodeAllocator,
-  S_IFCHR,
-  S_IFMT,
-  createDir,
-  createFile,
-  isCharDevice,
-  nodeSize,
-  type DirNode,
-  type Inode,
-  type VFSNode,
-} from './nodes';
-import { walk, type Resolved } from './path-walk';
+import type { VfsOp } from '../shared/vfs-types';
+import { S_IFCHR, S_IFMT, createDir, createFile, isCharDevice, nodeSize, type DirNode, type Inode, type VFSNode } from './nodes';
+import { applyOp, type Change, type OpContext } from './operations';
+import { VolumeCore } from './volume-core';
+
+export type { Change, OpContext };
 
 /** Result of `stat`/`lstat` (the fields of Node's `fs.Stats`; the fs polyfill wraps it). */
 export interface StatResult {
@@ -45,7 +40,7 @@ export interface StatResult {
 /** Directory entry for `readdir(path, true)` (shape of Node's `Dirent` data). */
 export interface Dirent {
   name: string;
-  kind: 'file' | 'dir' | 'symlink' | 'chardev';
+  kind: StatResult['kind'];
   parentPath: string;
 }
 
@@ -57,6 +52,30 @@ export interface VolumeUsage {
   symlinks: number;
 }
 
+/** Result of one successful op (07 §2.1). */
+export interface OpResult {
+  /** Volume `seq` after this op. */
+  seq: number;
+  changes: Change[];
+  /** `mkdir` recursive: first directory created. */
+  created?: string;
+  /** `rename`: physical source and destination. */
+  renamed?: { from: string; to: string };
+}
+
+/** Payload of the `memory-pressure` event (NFR-3). */
+export interface MemoryPressure {
+  bytes: number;
+  budgetBytes: number;
+  ratio: number;
+}
+
+/** Unsubscribes a listener. */
+export type Unsubscribe = () => void;
+
+type OpListener = (op: VfsOp, result: OpResult, seq: number) => void;
+type PressureListener = (p: MemoryPressure) => void;
+
 /** Constructor options (07 §2.1). */
 export interface MemoryVolumeOptions {
   budgetBytes: number;
@@ -64,10 +83,15 @@ export interface MemoryVolumeOptions {
   logger: Logger;
 }
 
-/** Device number reported by `stat` (any stable value works; tools compare dev+ino). */
+/** Context used when the SDK/kernel itself writes (pid 1, umask 022). */
+export const KERNEL_CONTEXT: OpContext = { pid: 1, uid: 1000, umask: 0o022 };
+/** Device number reported by `stat`. */
 export const VOLUME_DEV = 2049;
 /** Content of the `/usr/local/bin` shims; the shell recognises them by path (14 §5). */
 export const SHIM_CONTENT = new TextEncoder().encode('#!/bin/sh\n# novanode built-in command shim\n');
+/** Pressure re-arms when usage drops below this ratio (S2.4 AC2). */
+export const PRESSURE_REARM_RATIO = 0.7;
+
 const SHIMS = ['node', 'npm', 'npx', 'sh'];
 const DEVICES = ['null', 'stdin', 'stdout', 'stderr', 'urandom'];
 
@@ -79,34 +103,22 @@ export function kindOf(node: VFSNode): StatResult['kind'] {
 
 /** The canonical in-memory filesystem (07 §2.1). */
 export class MemoryVolume {
-  /** @internal Root directory. */
-  protected readonly root: DirNode;
-  /** @internal */
-  protected readonly inodes = new InodeAllocator();
-  /** @internal */
-  protected readonly log: Logger;
-  /** @internal */
-  protected readonly now: () => number;
-  /** @internal Last timestamp handed out by {@link tick} (monotonic clock, 07 §2.4). */
-  protected lastTime = 0;
-  /** @internal Σ content bytes + 64 B per node (07 §2.5). */
-  protected bytesUsed = 0;
-  /** @internal */
-  protected counts = { files: 0, dirs: 0, symlinks: 0 };
-  /** @internal */
-  protected seqValue = 0;
+  /** @internal State and journaled primitives (also used by `FdTable` and snapshots). */
+  readonly core: VolumeCore;
   /** Budget in bytes; writes beyond it throw `ENOSPC` (FR-2.8). */
   readonly budgetBytes: number;
+  private readonly log: Logger;
+  private seqValue = 0;
+  private pressured = false;
+  private readonly opListeners = new Set<OpListener>();
+  private readonly pressureListeners = new Set<PressureListener>();
 
   constructor(opts: MemoryVolumeOptions) {
     if (!Number.isFinite(opts.budgetBytes) || opts.budgetBytes <= 0) throw new RangeError('budgetBytes must be a positive number');
     this.budgetBytes = opts.budgetBytes;
-    this.now = opts.clock ?? Date.now;
     this.log = opts.logger.child('vfs');
-    const t = this.tick();
-    this.root = createDir(this.inodes.allocate(), 0o755, t);
-    this.account(this.root, +1);
-    this.buildInitialTree(t);
+    this.core = new VolumeCore(opts.clock ?? Date.now);
+    this.buildInitialTree();
   }
 
   /** Increments on every successful op (07 §2.1). */
@@ -114,65 +126,113 @@ export class MemoryVolume {
     return this.seqValue;
   }
 
-  /**
-   * Monotonic per-volume clock: `max(now(), last + 1)`, so two changes in the same millisecond get
-   * different mtimes (Vite/Tailwind change detection, 07 §2.4).
-   * @internal
-   */
-  protected tick(): number {
-    const t = Math.max(this.now(), this.lastTime + 1);
-    this.lastTime = t;
-    return t;
-  }
-
-  /** @internal Adds (`sign` +1) or removes (-1) one node from usage accounting. */
-  protected account(node: VFSNode, sign: 1 | -1): void {
-    this.bytesUsed += sign * (NODE_OVERHEAD_BYTES + (node.kind === 'file' ? node.content.byteLength : 0));
-    if (node.kind === 'file') this.counts.files += sign;
-    else if (node.kind === 'dir') this.counts.dirs += sign;
-    else this.counts.symlinks += sign;
-  }
-
-  private buildInitialTree(t: number): void {
+  private buildInitialTree(): void {
+    const core = this.core;
+    const t = core.tick();
     const mk = (parent: DirNode, name: string, perm: number): DirNode => {
-      const dir = createDir(this.inodes.allocate(), perm, t);
-      parent.children.set(name, dir);
-      parent.nlink++;
-      this.account(dir, +1);
+      const dir = createDir(core.inodes.allocate(), perm, t);
+      core.attachNew(parent, name, dir);
       return dir;
     };
-    const file = (parent: DirNode, name: string, node: VFSNode) => {
-      parent.children.set(name, node);
-      this.account(node, +1);
-    };
-    mk(this.root, 'project', 0o755);
-    mk(this.root, 'tmp', 0o1777);
-    mk(mk(this.root, 'home', 0o755), 'user', 0o755);
-    const bin = mk(mk(mk(this.root, 'usr', 0o755), 'local', 0o755), 'bin', 0o755);
-    for (const name of SHIMS) file(bin, name, createFile(this.inodes.allocate(), 0o755, t, SHIM_CONTENT));
-    const dev = mk(this.root, 'dev', 0o755);
-    for (const name of DEVICES) file(dev, name, createFile(this.inodes.allocate(), 0o666, t, new Uint8Array(0), S_IFCHR));
+    mk(core.root, 'project', 0o755);
+    mk(core.root, 'tmp', 0o1777);
+    mk(mk(core.root, 'home', 0o755), 'user', 0o755);
+    const bin = mk(mk(mk(core.root, 'usr', 0o755), 'local', 0o755), 'bin', 0o755);
+    for (const name of SHIMS) core.attachNew(bin, name, createFile(core.inodes.allocate(), 0o755, t, SHIM_CONTENT));
+    const dev = mk(core.root, 'dev', 0o755);
+    for (const name of DEVICES) core.attachNew(dev, name, createFile(core.inodes.allocate(), 0o666, t, new Uint8Array(0), S_IFCHR));
     // `/proc/self/*` is generated on read by the fs polyfill; the kernel only keeps the marker dirs.
-    mk(mk(this.root, 'proc', 0o555), 'self', 0o555);
+    mk(mk(core.root, 'proc', 0o555), 'self', 0o555);
   }
 
-  /** @internal Looks up a path (absolute, or relative to `/project`). */
-  protected resolve(path: string, follow: boolean, syscall: string, cwd = DEFAULT_CWD): Resolved {
-    return walk(this.root, path, cwd, follow, { syscall, display: path });
+  // ── Mutations ────────────────────────────────────────────────────────────────────────────
+
+  /** The only single-op mutation entry point (07 §2.1). Atomic; throws Node-shaped errors. */
+  apply(op: VfsOp, ctx: OpContext = KERNEL_CONTEXT): OpResult {
+    return this.applyBatch([op], ctx)[0]!;
   }
 
-  /** @internal Looks up an existing node or throws `ENOENT`. */
-  protected existing(path: string, follow: boolean, syscall: string, cwd = DEFAULT_CWD): Resolved & { node: VFSNode } {
-    const r = this.resolve(path, follow, syscall, cwd);
-    if (!r.node) throw systemError('ENOENT', syscall, path);
-    if (r.trailingSlash && r.node.kind !== 'dir') throw systemError('ENOTDIR', syscall, path);
-    return r as Resolved & { node: VFSNode };
+  /** Applies ops atomically: all succeed, or the volume and `seq` are left unchanged (S2.2 AC2). */
+  applyBatch(ops: VfsOp[], ctx: OpContext = KERNEL_CONTEXT): OpResult[] {
+    const core = this.core;
+    core.begin();
+    const outcomes = [];
+    try {
+      for (let i = 0; i < ops.length; i++) {
+        try {
+          outcomes.push(applyOp(core, ops[i]!, ctx));
+        } catch (e) {
+          if (ops.length > 1 && e && typeof e === 'object') (e as { batchIndex?: number }).batchIndex = i;
+          throw e;
+        }
+      }
+      if (core.bytes > this.budgetBytes) throw this.budgetError(ops);
+    } catch (e) {
+      core.rollback();
+      throw e;
+    }
+    core.commit();
+    const results: OpResult[] = outcomes.map((o) => ({ ...o, seq: ++this.seqValue }));
+    if (this.log.isEnabled('debug')) this.log.debug('ops', { count: ops.length, seq: this.seqValue }, ctx.pid);
+    for (let i = 0; i < ops.length; i++) this.emitOp(ops[i]!, results[i]!);
+    this.checkPressure();
+    return results;
   }
+
+  private budgetError(ops: VfsOp[]): SystemError & { hint: string } {
+    const first = ops[0]!;
+    const path = 'path' in first ? first.path : first.to;
+    const err = systemError('ENOSPC', 'write', path) as SystemError & { hint: string };
+    err.hint = ERROR_CATALOGUE.ERR_MEMORY_BUDGET.hint();
+    this.log.warn('budget exceeded', { budgetBytes: this.budgetBytes, wouldUse: this.core.bytes, path });
+    return err;
+  }
+
+  private emitOp(op: VfsOp, result: OpResult): void {
+    for (const fn of this.opListeners) {
+      try {
+        fn(op, result, result.seq);
+      } catch (e) {
+        this.log.error('op listener threw', { error: String(e) });
+      }
+    }
+  }
+
+  private checkPressure(): void {
+    const ratio = this.core.bytes / this.budgetBytes;
+    if (!this.pressured && ratio >= MEMORY_PRESSURE_RATIO) {
+      this.pressured = true;
+      const payload: MemoryPressure = { bytes: this.core.bytes, budgetBytes: this.budgetBytes, ratio };
+      this.log.warn('memory-pressure', payload);
+      for (const fn of this.pressureListeners) {
+        try {
+          fn(payload);
+        } catch (e) {
+          this.log.error('memory-pressure listener threw', { error: String(e) });
+        }
+      }
+    } else if (this.pressured && ratio < PRESSURE_REARM_RATIO) {
+      this.pressured = false;
+    }
+  }
+
+  /** Subscribes to committed ops (`op`) or memory pressure (`memory-pressure`). */
+  on(event: 'op', fn: OpListener): Unsubscribe;
+  on(event: 'memory-pressure', fn: PressureListener): Unsubscribe;
+  on(event: 'op' | 'memory-pressure', fn: OpListener | PressureListener): Unsubscribe {
+    const set = (event === 'op' ? this.opListeners : this.pressureListeners) as Set<typeof fn>;
+    set.add(fn);
+    return () => {
+      set.delete(fn);
+    };
+  }
+
+  // ── Reads ────────────────────────────────────────────────────────────────────────────────
 
   /** Stat a path; `follow: false` is `lstat` (07 §2.2 rule 4). */
   stat(path: string, opts: { follow?: boolean } = {}): StatResult {
     const follow = opts.follow ?? true;
-    return this.statNode(this.existing(path, follow, follow ? 'stat' : 'lstat').node);
+    return this.statNode(this.core.existing(path, follow, follow ? 'stat' : 'lstat').node);
   }
 
   /** @internal Stat data for a node (also used by `FdTable.fstat`). */
@@ -199,7 +259,7 @@ export class MemoryVolume {
 
   /** File contents. Returns a view: callers must not mutate it (07 §2.1). */
   readFile(path: string): Uint8Array {
-    const { node } = this.existing(path, true, 'open');
+    const { node } = this.core.existing(path, true, 'open');
     if (node.kind === 'dir') throw systemError('EISDIR', 'read');
     if (node.kind !== 'file') throw systemError('EINVAL', 'read');
     return node.content;
@@ -209,7 +269,7 @@ export class MemoryVolume {
   readdir(path: string, withTypes?: false): string[];
   readdir(path: string, withTypes: true): Dirent[];
   readdir(path: string, withTypes = false): string[] | Dirent[] {
-    const r = this.existing(path, true, 'scandir');
+    const r = this.core.existing(path, true, 'scandir');
     if (r.node.kind !== 'dir') throw systemError('ENOTDIR', 'scandir', path);
     const names = [...r.node.children.keys()].sort();
     if (!withTypes) return names;
@@ -219,20 +279,20 @@ export class MemoryVolume {
 
   /** Target of a symlink (as stored). Non-symlinks throw `EINVAL` (Linux). */
   readlink(path: string): string {
-    const { node } = this.existing(path, false, 'readlink');
+    const { node } = this.core.existing(path, false, 'readlink');
     if (node.kind !== 'symlink') throw systemError('EINVAL', 'readlink', path);
     return node.target;
   }
 
   /** Canonical absolute path with every symlink expanded. */
   realpath(path: string): string {
-    return this.existing(path, true, 'realpath').path;
+    return this.core.existing(path, true, 'realpath').path;
   }
 
   /** True if the path exists (following symlinks); never throws. */
   exists(path: string): boolean {
     try {
-      const r = this.resolve(path, true, 'access');
+      const r = this.core.resolve(path, true, 'access');
       return r.node !== null && !(r.trailingSlash && r.node.kind !== 'dir');
     } catch {
       return false;
@@ -241,6 +301,7 @@ export class MemoryVolume {
 
   /** Bytes and node counts (07 §2.5). */
   usage(): VolumeUsage {
-    return { bytes: this.bytesUsed, ...this.counts };
+    const c = this.core;
+    return { bytes: c.bytes, files: c.files, dirs: c.dirs, symlinks: c.symlinks };
   }
 }

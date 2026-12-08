@@ -142,6 +142,7 @@ export const SYSTEM_ERRORS = {
   EBADF: { errno: -9, description: 'bad file descriptor' },
   EAGAIN: { errno: -11, description: 'resource temporarily unavailable' },
   EACCES: { errno: -13, description: 'permission denied' },
+  EBUSY: { errno: -16, description: 'resource busy or locked' },
   EEXIST: { errno: -17, description: 'file already exists' },
   ENOTDIR: { errno: -20, description: 'not a directory' },
   EISDIR: { errno: -21, description: 'illegal operation on a directory' },
