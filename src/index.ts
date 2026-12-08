@@ -4,5 +4,6 @@
  */
 export { Runtime } from './sdk/runtime';
 export type { BootOptions, PreviewMode, RuntimeState } from './sdk/runtime';
+export type { FeatureMode, FeatureProbes, RuntimeFeatures } from './sdk/features';
 export { NovaError } from './shared/errors';
 export type { NovaErrorJSON } from './shared/errors';
