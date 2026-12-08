@@ -54,8 +54,15 @@ Peer dependencies (host app supplies):
 | `@vitest/browser` + `@vitest/browser-playwright` | 4.1.12 | 5.1.2 | Vitest 4 split the Playwright provider into its own package |
 | `playwright` / `@playwright/test` | 1.65.2 | 1.65.2 | |
 | `eslint` | 9.39.5 | 10.16.0 | spec `^9` |
-| `eslint-plugin-boundaries` | 5.4.0 | 7.4.5 | spec `^5`; check flat-config support in S1.1 and raise it if 5.x falls short |
+| `eslint-plugin-boundaries` | **7.4.5** | 7.4.5 | Raised from the spec's `^5` in S1.1 (2026-12-08): 5.x pulls in a vulnerable `handlebars` through `@boundaries/elements` (1 critical, 2 high in `npm audit`). v7 uses `boundaries/dependencies` policies and `boundaries/files` categories. |
 | `typescript-eslint` | 8.75.0 | 8.75.0 | |
+| `@eslint/js` | 9.39.5 | — | matches ESLint 9 |
+| `eslint-plugin-import-x` | 4.19.0 | 4.19.0 | `no-default-export`, `no-cycle` (NFR-10) |
+| `eslint-import-resolver-node` | 0.3.9 | 0.4.0 | resolver used by boundaries / import-x |
+| `globals` | 17.15.0 | 17.15.0 | |
+| `@types/node` | 22.20.7 | — | Node 22 types; **only** for `tests/`, `scripts/`, configs (`tsconfig.node.json`), never `src/` |
+| `@vitest/coverage-v8` | 4.1.12 | 5.1.2 | coverage (P1.T3.6) |
+| `@size-limit/file` | 11.2.0 | 14.3.0 | measures built files as they are (no re-bundling) |
 | `tsx` | 4.23.15 | 4.23.15 | `gen:guards` |
 | `size-limit` + `@size-limit/preset-small-lib` | 11.2.0 | 14.3.0 | spec `^11` |
 | `@changesets/cli` | 2.31.1 | 3.1.0 | spec `^2` |
