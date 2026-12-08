@@ -1,0 +1,88 @@
+{
+  "name": "novanode",
+  "version": "0.1.0",
+  "description": "Browser-native Node.js runtime: filesystem, processes, npm, Vite and a bash shell inside a browser tab.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs"
+    },
+    "./themes": {
+      "types": "./dist/themes.d.ts",
+      "import": "./dist/themes.mjs"
+    },
+    "./host/__worker__.js": "./dist/public/host/__worker__.js",
+    "./preview/__runtime_sw__.js": "./dist/public/preview/__runtime_sw__.js",
+    "./preview/__nn_relay__.html": "./dist/public/preview/__nn_relay__.html"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "dev": "node scripts/dev-servers.mjs",
+    "build": "vite build -c vite.lib.config.ts && node scripts/build-artifacts.mjs && tsc -p tsconfig.types.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --project unit",
+    "test:browser": "vitest run --project browser",
+    "test:e2e": "playwright test",
+    "test:compat": "node tests/compat/run.mjs",
+    "gen:guards": "tsx scripts/gen-guards.ts",
+    "size": "size-limit",
+    "release": "changeset publish"
+  },
+  "dependencies": {
+    "@noble/ciphers": "1.3.0",
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.2",
+    "acorn": "8.19.0",
+    "acorn-jsx": "5.3.2",
+    "acorn-walk": "8.3.5",
+    "brotli": "1.3.3",
+    "fflate": "0.8.4",
+    "pako": "2.2.0",
+    "resolve.exports": "2.0.4",
+    "semver": "7.8.6"
+  },
+  "peerDependencies": {
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0"
+  },
+  "peerDependenciesMeta": {
+    "@xterm/addon-fit": {
+      "optional": true
+    },
+    "@xterm/xterm": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@changesets/cli": "2.31.1",
+    "@eslint/js": "9.39.5",
+    "@playwright/test": "1.65.2",
+    "@size-limit/file": "11.2.0",
+    "@types/node": "22.20.7",
+    "@vitest/browser": "4.1.12",
+    "@vitest/browser-playwright": "4.1.12",
+    "@vitest/coverage-v8": "4.1.12",
+    "eslint": "9.39.5",
+    "eslint-import-resolver-node": "0.3.9",
+    "eslint-plugin-boundaries": "7.4.5",
+    "eslint-plugin-import-x": "4.19.0",
+    "globals": "17.15.0",
+    "playwright": "1.65.2",
+    "size-limit": "11.2.0",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.75.0",
+    "vite": "8.4.2",
+    "vitest": "4.1.12"
+  }
+}

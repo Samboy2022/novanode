@@ -107,8 +107,8 @@ A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 
 | Phase | Name | Milestone | Stories | Status | Started | Finished |
 |---|---|---|---|---|---|---|
-| 0 | Kickoff, repo & decisions | pre-M0 | — (gap tasks) | 🟨 | 2026-12-08 | |
-| 1 | Platform foundation & tooling | M0 | S1.1–S1.5 | ⬜ | | |
+| 0 | Kickoff, repo & decisions | pre-M0 | — (gap tasks) | ✅ | 2026-12-08 | 2026-12-08 |
+| 1 | Platform foundation & tooling | M0 | S1.1–S1.5 | 🟨 | 2026-12-08 | |
 | 2 | MemoryVolume (VFS core) | M1 | S2.1–S2.5 | ⬜ | | |
 | 3 | SharedVFS, SyncChannel, LazyFs | M1 | S3.1–S3.5 | ⬜ | | |
 | 4 | Process manager & worker protocol | M2 | S4.1, S4.2, S4.3, S4.5 | ⬜ | | |
@@ -129,7 +129,7 @@ A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 
 # PHASE 0 — Kickoff, Repository & Foundational Decisions
 
-**Status:** 🟨 In progress — 2026-12-08 — claude-opus-5-5 session
+**Status:** ✅ Done — 2026-12-08 _(exit gate met: PR #1 merged; `main` protection is the open §19 item)_
 **Goal:** a git repository with the spec pack in the location `CLAUDE.md` expects, verified tool versions, and the decisions that later phases depend on written down.
 **Primary specs:** `CLAUDE.md`, `00-README.md`, `01`, `05`, `06` §1–§3, `16`.
 **Entry gate:** none.
@@ -171,36 +171,36 @@ A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 - [x] P0.T5.3 Create `docs/adr/`, `docs/errors/` (error pages), `spikes/`, `examples/`, `tests/{unit,browser,e2e,compat,fixtures,perf}` empty dirs with `.gitkeep`.
 
 ### ✅ Phase 0 exit gate
-- [ ] Repo on GitHub, specs under `specs/`, `CLAUDE.md` paths correct, `docs/VERSIONS.md` and ADRs 0001/0002/0005 committed.
+- [x] Repo on GitHub, specs under `specs/`, `CLAUDE.md` paths correct, `docs/VERSIONS.md` and ADRs 0001/0002/0005 committed.
 
 ---
 
 # PHASE 1 — M0: Platform Foundation & Tooling (Epic E1)
 
-**Status:** ⬜ Not started
+**Status:** 🟨 In progress — 2026-12-08 — claude-opus-5-5 session
 **Goal:** three artifacts build, tests run in real browsers, dev servers serve two isolated HTTPS origins.
 **Primary specs:** `04` E1, `05` §2–§3, `06` §2–§5 + §9, `03` §1.3, `08` §8.3, `15` §1–§2.
 **Entry gate:** Phase 0 ✅.
 **Milestone exit test (M0):** Musa clones, runs `npm ci && npm run dev`, opens `https://host.localtest.me:5443`, console prints `crossOriginIsolated: true` and the build hash of all three artifacts.
 
 ### P1.T0 — Phase Start Ritual
-**Status:** ⬜
-- [ ] P1.T0.1 Complete §0.2 R1–R9.
+**Status:** ✅ Done — 2026-12-08
+- [x] P1.T0.1 Complete §0.2 R1–R9. _(R1–R6: all docs read in full earlier this session and unchanged since (`git log`). R5 deep-read: 04 E1, 05 §2–§3, 06 §2–§5/§9, 03 §1.3, 08 §8.3, 15 §1–§2. R7: `main` @ 4130e09, clean. R8: no code yet, so the baseline is empty. R9: Phase 0 ✅.)_
 
 ### P1.T1 — S1.1 Scaffold the library and three build outputs (P0, 5 pts)
-**Status:** ⬜
-- [ ] P1.T1.1 Write test `tests/unit/build/artifacts.test.ts` for AC1–AC4 (files exist; same `__NN_BUILD__` hash; `dist/index.d.ts` exports `Runtime`, `NovaError` + public types; boundary violation fails the build).
-- [ ] P1.T1.2 Create `package.json` exactly per 06 §3 (name `novanode`, `type: module`, `exports` map incl. `./themes`, `./host/__worker__.js`, `./preview/__runtime_sw__.js`, `./preview/__nn_relay__.html`; scripts `dev/build/typecheck/lint/test/test:browser/test:e2e/test:compat/gen:guards/size/release`; deps/devDeps/peerDeps). Pin exact versions from `docs/VERSIONS.md`.
-- [ ] P1.T1.3 `tsconfig.base.json` (strict, ES2022, ESM, `moduleResolution: bundler`), `tsconfig.json`, `tsconfig.types.json`.
-- [ ] P1.T1.4 Create the full `src/` directory skeleton from 05 §3 (`sdk/ shared/ vfs/ threading/ engine/ polyfills/{node,packages,bundlers,wasi,vendor}/ network/ packages/ persistence/ shell/commands/`) with stub `index.ts` / placeholder files so the build has entries.
-- [ ] P1.T1.5 `src/index.ts` exporting placeholder `Runtime` class, `NovaError`, and type exports (no default exports).
-- [ ] P1.T1.6 `vite.lib.config.ts`: library mode ESM build of `src/index.ts` → `dist/index.mjs`, `sideEffects: false`, no top-level side effects.
-- [ ] P1.T1.7 `scripts/build-artifacts.mjs`: IIFE single-file builds of `src/threading/worker-entry.ts` → `dist/public/host/__worker__.js`; `src/network/service-worker.ts` → `dist/public/preview/__runtime_sw__.js`; `src/network/relay.ts` → `dist/public/preview/__nn_relay__.html` (inline script; bake `ALLOWED_HOST_ORIGINS` from env `NN_ALLOWED_HOST_ORIGINS`).
-- [ ] P1.T1.8 Inject the same `__NN_BUILD__` hash (content hash or git SHA + timestamp) into all four outputs via `define`.
-- [ ] P1.T1.9 `eslint.config.js` (ESLint 9 flat) with `eslint-plugin-boundaries` elements `sdk, kernel, vfs, threading, engine, polyfills, network, packages, shell, shared` and rules from 05 §2 / CLAUDE.md (`sdk → kernel → shared`; `engine`, `polyfills`, `shell` worker-only; `sdk` may not import `engine`/`polyfills`).
-- [ ] P1.T1.10 Lint rules: `no-new-func` + ban `eval` in `src/sdk`, `src/vfs`, `src/network`, kernel parts of `src/threading` (all except `worker-entry.ts`, `shared-vfs-reader.ts`, client halves); custom `no-restricted-syntax` banning `Atomics.wait` in kernel files; `import/no-default-export`; `import/no-cycle` (NFR-10).
-- [ ] P1.T1.11 `.size-limit.json` with NFR-8 budgets for the three artifacts.
-- [ ] P1.T1.12 Make `npm run build` chain: vite lib → build-artifacts → `tsc -p tsconfig.types.json`. AC1–AC4 green.
+**Status:** ✅ Done — 2026-12-08 _(Unit tests green. Browser tests not applicable: build-time story.)_
+- [x] P1.T1.1 Write test `tests/unit/build/artifacts.test.ts` for AC1–AC4 (files exist; same `__NN_BUILD__` hash; `dist/index.d.ts` exports `Runtime`, `NovaError` + public types; boundary violation fails the build).
+- [x] P1.T1.2 Create `package.json` exactly per 06 §3 (name `novanode`, `type: module`, `exports` map incl. `./themes`, `./host/__worker__.js`, `./preview/__runtime_sw__.js`, `./preview/__nn_relay__.html`; scripts `dev/build/typecheck/lint/test/test:browser/test:e2e/test:compat/gen:guards/size/release`; deps/devDeps/peerDeps). Pin exact versions from `docs/VERSIONS.md`.
+- [x] P1.T1.3 `tsconfig.base.json` (strict, ES2022, ESM, `moduleResolution: bundler`), `tsconfig.json`, `tsconfig.types.json`.
+- [x] P1.T1.4 Create the full `src/` directory skeleton from 05 §3 (`sdk/ shared/ vfs/ threading/ engine/ polyfills/{node,packages,bundlers,wasi,vendor}/ network/ packages/ persistence/ shell/commands/`) with stub `index.ts` / placeholder files so the build has entries.
+- [x] P1.T1.5 `src/index.ts` exporting placeholder `Runtime` class, `NovaError`, and type exports (no default exports).
+- [x] P1.T1.6 `vite.lib.config.ts`: library mode ESM build of `src/index.ts` → `dist/index.mjs`, `sideEffects: false`, no top-level side effects.
+- [x] P1.T1.7 `scripts/build-artifacts.mjs`: IIFE single-file builds of `src/threading/worker-entry.ts` → `dist/public/host/__worker__.js`; `src/network/service-worker.ts` → `dist/public/preview/__runtime_sw__.js`; `src/network/relay.ts` → `dist/public/preview/__nn_relay__.html` (inline script; bake `ALLOWED_HOST_ORIGINS` from env `NN_ALLOWED_HOST_ORIGINS`).
+- [x] P1.T1.8 Inject the same `__NN_BUILD__` hash (content hash or git SHA + timestamp) into all four outputs via `define`.
+- [x] P1.T1.9 `eslint.config.js` (ESLint 9 flat) with `eslint-plugin-boundaries` elements `sdk, kernel, vfs, threading, engine, polyfills, network, packages, shell, shared` and rules from 05 §2 / CLAUDE.md (`sdk → kernel → shared`; `engine`, `polyfills`, `shell` worker-only; `sdk` may not import `engine`/`polyfills`).
+- [x] P1.T1.10 Lint rules: `no-new-func` + ban `eval` in `src/sdk`, `src/vfs`, `src/network`, kernel parts of `src/threading` (all except `worker-entry.ts`, `shared-vfs-reader.ts`, client halves); custom `no-restricted-syntax` banning `Atomics.wait` in kernel files; `import/no-default-export`; `import/no-cycle` (NFR-10).
+- [x] P1.T1.11 `.size-limit.json` with NFR-8 budgets for the three artifacts.
+- [x] P1.T1.12 Make `npm run build` chain: vite lib → build-artifacts → `tsc -p tsconfig.types.json`. AC1–AC4 green.
 
 ### P1.T2 — S1.2 Two-origin HTTPS dev servers with isolation headers (P0, 3 pts)
 **Status:** ⬜
@@ -1192,6 +1192,7 @@ Count check: 5+5+5+6+6+6+7+7+7+6+5+5+6 = **76** ✔
 | 2026-12-08 | claude-opus-5-5 | P0.T1–P0.T5 | Phase 0 ritual R1–R7 ✅ (R8 n/a). `git init` (main) + LFS + `.gitignore`/`.gitattributes`; root `README.md`; first commit `chore: import specification pack and build plan`; branch `chore/p0-kickoff` with `docs/VERSIONS.md`, ADRs 0000–0005, empty dirs. Installed git-lfs 3.8.1 + mkcert 1.4.4. | n/a (no code yet) | Pending owner: P0.T2.6 GitHub remote + protection, P0.T5.1 labels. Version drift question added to §19. |
 | 2026-12-08 | claude-opus-5-5 | P0.T2.6, P0.T5.1 | Private repo `Samboy2022/novanode` created; `main` + `chore/p0-kickoff` pushed; 27 labels created. Branch protection blocked (403, plan). | n/a | Phase 0 exit gate is met once the P0 PR is merged into `main`. |
 | 2026-12-08 | claude-opus-5-5 | P0.T1.2 | **Architecture summary (own words):** (1) NovaNode is a micro-kernel in one browser tab: the main thread is the kernel and never runs guest code or blocks. (2) `MemoryVolume` is the single writer of a POSIX in-memory FS; every mutation is a `VfsOp` through `apply`. (3) It mirrors into `SharedVFS` (layout v2: 64-B header, FNV hash index, 272-B entries, append-only data, seqlock) so workers read synchronously without messages. (4) Workers write and make other blocking calls through `SyncChannel` (64 × 16 KiB slots, `Atomics.wait` in the worker, notify-only kernel). (5) Each process is a single-use Web Worker from a warm `WorkerPool`, driven by `ProcessManager` over the typed, guard-validated protocol in `protocol.ts`. (6) Inside a worker, `ScriptEngine` resolves Node-style, strips TS by blanking, turns ESM into runtime calls, evaluates with `new Function`, and `EventLoopTracker` decides when to exit. (7) Node built-ins are lazy polyfills; native tools (esbuild, rollup, rolldown, lightningcss, oxide) swap to WASM builds via a WASI host. (8) `listen()` claims a virtual port; a Service Worker on a separate preview origin, wired through a relay iframe and a per-tab MessagePort, routes `/__virtual__/{id}/{port}/…` through `RequestProxy` to the owning worker, and WebSockets go through the preview bridge's `VirtualWebSocket`. (9) npm resolution, fetch and extraction run in the kernel's `DependencyInstaller` with IDB caches; the `npm` CLI and the bash shell are worker processes that talk to xterm via `TerminalBridge`. (10) Without `SharedArrayBuffer` the runtime is honestly `degraded`: snapshot + lazy FS, no sync spawn, no WASI threads/Tailwind 4. | n/a | |
+| 2026-12-08 | claude-opus-5-5 | P1.T0, P1.T1 (S1.1) | Scaffold: `package.json` (exact pins), `tsconfig.{base,json,node,types}`, `src/` skeleton per 05 §3, `vite.lib.config.ts`, `scripts/build-artifacts.mjs` (IIFE worker/SW + inline-script relay HTML, `dist/build.json`), `scripts/build-hash.mjs` (content hash of `src/`), `scripts/boundary-plugin.mjs` (build fails on sdk → engine/polyfills/shell), `eslint.config.js`, `.size-limit.json`, `vitest.config.ts`. **Deviations:** (a) `typecheck` runs two configs so Node types never leak into `src/`; (b) Vitest 4 has no `vitest.workspace.ts`, so projects go in `vitest.config.ts`; (c) `eslint-plugin-boundaries` 7.4.5 instead of 5.x (audit); (d) IIFE entries export nothing, so no guest-visible global; the hash is carried by a `/*! novanode build <hash> */` banner (Rolldown drops banners on empty chunks, so the script prepends it). | unit 7/7 ✅ · lint ✅ · typecheck ✅ · size ✅ (SDK 949 B gz) | |
 
 ---
 

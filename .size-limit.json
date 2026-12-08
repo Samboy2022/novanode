@@ -1,0 +1,5 @@
+[
+  { "name": "SDK (dist/index.mjs)", "path": "dist/index.mjs", "limit": "120 KB", "gzip": true },
+  { "name": "Process Worker (__worker__.js)", "path": "dist/public/host/__worker__.js", "limit": "900 KB", "gzip": true },
+  { "name": "Runtime SW (__runtime_sw__.js)", "path": "dist/public/preview/__runtime_sw__.js", "limit": "20 KB", "gzip": true }
+]
