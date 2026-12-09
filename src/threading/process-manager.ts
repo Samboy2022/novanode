@@ -732,11 +732,17 @@ export class ProcessManager {
       this.onReleasePorts?.(record.pid);
     }
 
-    // 2. Kill non-detached children (08 §1, §6, P4.T2.8).
+    // 2. Kill non-detached children (08 §1, §6, P4.T2.8). If the parent exited due to a
+    //    graceful signal (e.g. Ctrl-C SIGINT to a process group), propagate that signal with
+    //    forced escalation so children finish their own signal exit cleanly without leaking.
+    const childKillSignal: ProcessSignal =
+      terminalStatus === 'exited' && (signal === 'SIGINT' || signal === 'SIGTERM' || signal === 'SIGHUP')
+        ? signal
+        : 'SIGKILL';
     for (const childPid of [...record.children]) {
       const childEntry = this.entries.get(childPid);
       if (childEntry && !childEntry.detached && this.isActive(childEntry.record.status)) {
-        this.kill(childPid, 'SIGKILL');
+        this.kill(childPid, childKillSignal, { force: true });
       }
     }
 

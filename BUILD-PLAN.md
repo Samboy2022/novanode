@@ -397,14 +397,14 @@ _Entry gate: Phase 3 stories S3.1–S3.5 are all merged on `main` (green in Chro
 - [x] [ADDED] P4.T2.9 Split `command-resolver.ts` and `kernel-pipe.ts` out of `process-manager.ts` (500-line rule & `sdk → threading` boundary compliance).
 
 ### P4.T3 — S4.3 Signals and kill semantics (P0, 5 pts)
-**Status:** 🟨 In progress — 2026-12-09 — gemini-4
-- [ ] P4.T3.1 `tests/browser/process/signals.browser.test.ts` (AC1 SIGINT no listener → 130, listener → continues; AC2 SIGKILL ≤ 100 ms, 137, `killed`; AC3 busy loop SIGINT → SIGKILL after 3 s; AC4 SIGINT interrupts blocking `execSync` via `interruptFlag`).
-- [ ] P4.T3.2 `ProcessManager.kill(pid, signal, { escalateAfterMs })`; SIGTERM → 143 / 2 s escalation with `force`; SIGHUP → 129; SIGWINCH via `resize`.
-- [ ] P4.T3.3 `ProcessControl.interruptFlag = 2` + `Atomics.notify` to wake sync waits.
-- [ ] P4.T3.4 Process groups: `pgid = pid` for shell jobs; send to group helper.
+**Status:** 🟨 In progress — 2026-12-09 — gemini-4 _(all sub-tasks done; green in Chromium (full) and WebKit + Chromium (degraded); Firefox needs verifying in CI (§19), then ✅)_
+- [x] P4.T3.1 `tests/browser/process/signals.browser.test.ts` (AC1 SIGINT no listener → 130, listener → continues; AC2 SIGKILL ≤ 100 ms, 137, `killed`; AC3 busy loop SIGINT → SIGKILL after 3 s; AC4 SIGINT interrupts blocking `execSync` via `interruptFlag`).
+- [x] P4.T3.2 `ProcessManager.kill(pid, signal, { escalateAfterMs })`; SIGTERM → 143 / 2 s escalation with `force`; SIGHUP → 129; SIGWINCH via `resize`.
+- [x] P4.T3.3 `ProcessControl.interruptFlag = 2` + `Atomics.notify` to wake sync waits.
+- [x] P4.T3.4 Process groups: `pgid = pid` for shell jobs; send to group helper.
 
 ### P4.T4 — S4.5 Protocol validation and crash handling (P0, 3 pts)
-**Status:** ⬜
+**Status:** 🟨 In progress — 2026-12-09 — gemini-4
 - [ ] P4.T4.1 `tests/browser/process/protocol-fuzz.browser.test.ts` (AC1 pid mismatch → kill + `protocol-violation`; AC2 10,000 random messages, no kernel crash; AC3 `onerror` → `crashed`, exit 1, crash report with last 200 log lines).
 - [ ] P4.T4.2 `ProcessManager.onWorkerMessage`: guard every message, worker↔pid binding, unknown `type` dropped + logged, never throw across the boundary.
 - [ ] P4.T4.3 `CrashReport` (last 200 log lines + active module + `recentModules`) stored for `diagnostics()`; `ERR_WORKER_CRASHED`; pool refilled (NFR-4).
