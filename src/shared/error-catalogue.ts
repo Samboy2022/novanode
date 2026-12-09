@@ -40,7 +40,7 @@ export const ERROR_CATALOGUE = {
   },
   ERR_SYNC_UNAVAILABLE: {
     message: (p) => `${v(p, 'api', 'Synchronous call')} needs shared memory, which is unavailable in degraded mode`,
-    hint: () => 'Use the async child_process API.',
+    hint: (p) => (p.hint ? String(p.hint) : 'Use the async child_process API.'),
   },
   ERR_UNKNOWN_BUILTIN_MODULE: {
     message: (p) => `No such built-in module: ${v(p, 'name')}`,
@@ -139,6 +139,7 @@ export interface SystemErrorInfo {
 export const SYSTEM_ERRORS = {
   EPERM: { errno: -1, description: 'operation not permitted' },
   ENOENT: { errno: -2, description: 'no such file or directory' },
+  EINTR: { errno: -4, description: 'interrupted system call' },
   EBADF: { errno: -9, description: 'bad file descriptor' },
   EAGAIN: { errno: -11, description: 'resource temporarily unavailable' },
   EACCES: { errno: -13, description: 'permission denied' },
@@ -154,6 +155,7 @@ export const SYSTEM_ERRORS = {
   ENOTEMPTY: { errno: -39, description: 'directory not empty' },
   ELOOP: { errno: -40, description: 'too many symbolic links encountered' },
   EADDRINUSE: { errno: -98, description: 'address already in use' },
+  ETIMEDOUT: { errno: -110, description: 'connection timed out' },
   // getaddrinfo error (c-ares/libuv), not a kernel errno: Node reports errno -3008.
   ENOTFOUND: { errno: -3008, description: 'getaddrinfo ENOTFOUND' },
 } as const satisfies Record<string, SystemErrorInfo>;

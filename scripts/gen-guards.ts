@@ -34,6 +34,8 @@ export const ENTRY_TYPES = [
   'SwToRelay',
   'PreviewToHost',
   'HostToPreview',
+  'LazyFsRequest',
+  'LazyFsResponse',
 ] as const;
 
 type Decl = ts.InterfaceDeclaration | ts.TypeAliasDeclaration;

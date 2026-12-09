@@ -9,7 +9,7 @@ import {
   MAX_MESSAGE_STRING,
   MAX_URL_LENGTH,
 } from './constants';
-import type { HostToPreview, HostToRelay, KernelToSw, KernelToWorker, PreviewToHost, RelayToHost, RelayToSw, SwToKernel, SwToRelay, WorkerToKernel } from './protocol';
+import type { HostToPreview, HostToRelay, KernelToSw, KernelToWorker, LazyFsRequest, LazyFsResponse, PreviewToHost, RelayToHost, RelayToSw, SwToKernel, SwToRelay, WorkerToKernel } from './protocol';
 
 /** Keys that are never allowed in a protocol message, at any depth (16 T5). */
 export const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
@@ -236,38 +236,45 @@ function arr17(v: unknown, d: number): boolean {
 }
 
 function obj18(v: unknown, d: number): boolean {
-  if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["path","data"])) return false;
+  if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["path","data","kind","mode","mtimeMs","inode","size","target","omitted"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "path") || !(isStr(o["path"], MAX_MESSAGE_STRING))) return false;
   if (!Object.hasOwn(o, "data") || !((isBytes(o["data"]) || o["data"] === null))) return false;
+  if (o["kind"] !== undefined && !((o["kind"] === "f" || o["kind"] === "d" || o["kind"] === "l"))) return false;
+  if (o["mode"] !== undefined && !(isNum(o["mode"]))) return false;
+  if (o["mtimeMs"] !== undefined && !(isNum(o["mtimeMs"]))) return false;
+  if (o["inode"] !== undefined && !(isNum(o["inode"]))) return false;
+  if (o["size"] !== undefined && !(isNum(o["size"]))) return false;
+  if (o["target"] !== undefined && !(isStr(o["target"], MAX_MESSAGE_STRING))) return false;
+  if (o["omitted"] !== undefined && !(typeof o["omitted"] === 'boolean')) return false;
   return true;
 }
 
-function obj19(v: unknown, d: number): boolean {
+function t_VfsSyncFile(v: unknown, d: number): boolean {
   return obj18(v, d);
 }
 
-function arr20(v: unknown, d: number): boolean {
+function arr19(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
-  for (let i = 0; i < v.length; i++) if (!(obj19(v[i], d + 1))) return false;
+  for (let i = 0; i < v.length; i++) if (!(t_VfsSyncFile(v[i], d + 1))) return false;
   return true;
 }
 
-function obj21(v: unknown, d: number): boolean {
+function obj20(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","seq","paths","files"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "vfs-sync")) return false;
   if (!Object.hasOwn(o, "seq") || !(isNum(o["seq"]))) return false;
   if (!Object.hasOwn(o, "paths") || !(arr17(o["paths"], d + 1))) return false;
-  if (o["files"] !== undefined && !(arr20(o["files"], d + 1))) return false;
+  if (o["files"] !== undefined && !(arr19(o["files"], d + 1))) return false;
   return true;
 }
 
-function obj22(v: unknown, d: number): boolean {
-  return obj21(v, d);
+function obj21(v: unknown, d: number): boolean {
+  return obj20(v, d);
 }
 
-function obj23(v: unknown, d: number): boolean {
+function obj22(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","prefix"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "vfs-invalidate")) return false;
@@ -275,11 +282,11 @@ function obj23(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj24(v: unknown, d: number): boolean {
-  return obj23(v, d);
+function obj23(v: unknown, d: number): boolean {
+  return obj22(v, d);
 }
 
-function obj25(v: unknown, d: number): boolean {
+function obj24(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","sab","generation"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "vfs-remap")) return false;
@@ -288,11 +295,11 @@ function obj25(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj26(v: unknown, d: number): boolean {
-  return obj25(v, d);
+function obj25(v: unknown, d: number): boolean {
+  return obj24(v, d);
 }
 
-function obj27(v: unknown, d: number): boolean {
+function obj26(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","path"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !((o["type"] === "change" || o["type"] === "rename"))) return false;
@@ -300,43 +307,43 @@ function obj27(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj28(v: unknown, d: number): boolean {
-  return obj27(v, d);
+function obj27(v: unknown, d: number): boolean {
+  return obj26(v, d);
 }
 
-function arr29(v: unknown, d: number): boolean {
+function arr28(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
-  for (let i = 0; i < v.length; i++) if (!(obj28(v[i], d + 1))) return false;
+  for (let i = 0; i < v.length; i++) if (!(obj27(v[i], d + 1))) return false;
   return true;
 }
 
-function obj30(v: unknown, d: number): boolean {
+function obj29(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","watchId","events"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "fs-events")) return false;
   if (!Object.hasOwn(o, "watchId") || !(isNum(o["watchId"]))) return false;
-  if (!Object.hasOwn(o, "events") || !(arr29(o["events"], d + 1))) return false;
+  if (!Object.hasOwn(o, "events") || !(arr28(o["events"], d + 1))) return false;
   return true;
 }
 
-function obj31(v: unknown, d: number): boolean {
-  return obj30(v, d);
+function obj30(v: unknown, d: number): boolean {
+  return obj29(v, d);
 }
 
-function tup32(v: unknown, d: number): boolean {
+function tup31(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length !== 2) return false;
   if (!(isStr(v[0], MAX_MESSAGE_STRING))) return false;
   if (!(isStr(v[1], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
-function arr33(v: unknown, d: number): boolean {
+function arr32(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_HEADER_PAIRS || d > MAX_MESSAGE_DEPTH) return false;
-  for (let i = 0; i < v.length; i++) if (!(tup32(v[i], d + 1))) return false;
+  for (let i = 0; i < v.length; i++) if (!(tup31(v[i], d + 1))) return false;
   return true;
 }
 
-function obj34(v: unknown, d: number): boolean {
+function obj33(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","reqId","port","method","url","headers","body","bodyStream"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "http-request")) return false;
@@ -344,17 +351,17 @@ function obj34(v: unknown, d: number): boolean {
   if (!Object.hasOwn(o, "port") || !(isNum(o["port"]))) return false;
   if (!Object.hasOwn(o, "method") || !(isStr(o["method"], MAX_MESSAGE_STRING))) return false;
   if (!Object.hasOwn(o, "url") || !(isStr(o["url"], MAX_URL_LENGTH))) return false;
-  if (!Object.hasOwn(o, "headers") || !(arr33(o["headers"], d + 1))) return false;
+  if (!Object.hasOwn(o, "headers") || !(arr32(o["headers"], d + 1))) return false;
   if (o["body"] !== undefined && !(isBytes(o["body"]))) return false;
   if (o["bodyStream"] !== undefined && !(typeof o["bodyStream"] === 'boolean')) return false;
   return true;
 }
 
-function obj35(v: unknown, d: number): boolean {
-  return obj34(v, d);
+function obj34(v: unknown, d: number): boolean {
+  return obj33(v, d);
 }
 
-function obj36(v: unknown, d: number): boolean {
+function obj35(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","reqId","data","end"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "http-request-chunk")) return false;
@@ -364,46 +371,46 @@ function obj36(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj37(v: unknown, d: number): boolean {
-  return obj36(v, d);
+function obj36(v: unknown, d: number): boolean {
+  return obj35(v, d);
 }
 
-function tup38(v: unknown, d: number): boolean {
+function tup37(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length !== 2) return false;
   if (!(isStr(v[0], MAX_MESSAGE_STRING))) return false;
   if (!(isStr(v[1], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
-function arr39(v: unknown, d: number): boolean {
+function arr38(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_HEADER_PAIRS || d > MAX_MESSAGE_DEPTH) return false;
-  for (let i = 0; i < v.length; i++) if (!(tup38(v[i], d + 1))) return false;
+  for (let i = 0; i < v.length; i++) if (!(tup37(v[i], d + 1))) return false;
   return true;
 }
 
-function arr40(v: unknown, d: number): boolean {
+function arr39(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
   for (let i = 0; i < v.length; i++) if (!(isStr(v[i], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
-function obj41(v: unknown, d: number): boolean {
+function obj40(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","connId","port","url","headers","protocols"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "ws-open")) return false;
   if (!Object.hasOwn(o, "connId") || !(isStr(o["connId"], MAX_MESSAGE_STRING))) return false;
   if (!Object.hasOwn(o, "port") || !(isNum(o["port"]))) return false;
   if (!Object.hasOwn(o, "url") || !(isStr(o["url"], MAX_URL_LENGTH))) return false;
-  if (!Object.hasOwn(o, "headers") || !(arr39(o["headers"], d + 1))) return false;
-  if (!Object.hasOwn(o, "protocols") || !(arr40(o["protocols"], d + 1))) return false;
+  if (!Object.hasOwn(o, "headers") || !(arr38(o["headers"], d + 1))) return false;
+  if (!Object.hasOwn(o, "protocols") || !(arr39(o["protocols"], d + 1))) return false;
   return true;
 }
 
-function obj42(v: unknown, d: number): boolean {
-  return obj41(v, d);
+function obj41(v: unknown, d: number): boolean {
+  return obj40(v, d);
 }
 
-function obj43(v: unknown, d: number): boolean {
+function obj42(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","connId","data"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "ws-message")) return false;
@@ -412,11 +419,11 @@ function obj43(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj44(v: unknown, d: number): boolean {
-  return obj43(v, d);
+function obj43(v: unknown, d: number): boolean {
+  return obj42(v, d);
 }
 
-function obj45(v: unknown, d: number): boolean {
+function obj44(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","connId","code","reason"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "ws-close")) return false;
@@ -426,11 +433,11 @@ function obj45(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj46(v: unknown, d: number): boolean {
-  return obj45(v, d);
+function obj45(v: unknown, d: number): boolean {
+  return obj44(v, d);
 }
 
-function obj47(v: unknown, d: number): boolean {
+function obj46(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","childPid","data"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !((o["type"] === "child-stdout" || o["type"] === "child-stderr"))) return false;
@@ -439,11 +446,11 @@ function obj47(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj48(v: unknown, d: number): boolean {
-  return obj47(v, d);
+function obj47(v: unknown, d: number): boolean {
+  return obj46(v, d);
 }
 
-function obj49(v: unknown, d: number): boolean {
+function obj48(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","childPid","code","signal"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "child-exit")) return false;
@@ -453,11 +460,11 @@ function obj49(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj50(v: unknown, d: number): boolean {
-  return obj49(v, d);
+function obj49(v: unknown, d: number): boolean {
+  return obj48(v, d);
 }
 
-function rec51(v: unknown, d: number): boolean {
+function rec50(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH) return false;
   const keys = Object.keys(v);
   if (keys.length > MAX_MESSAGE_ARRAY || Object.getOwnPropertySymbols(v).length > 0) return false;
@@ -468,7 +475,7 @@ function rec51(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj52(v: unknown, d: number): boolean {
+function obj51(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["code","message","hint","pid","path","syscall","details","docs"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "code") || !(isStr(o["code"], MAX_MESSAGE_STRING))) return false;
@@ -477,16 +484,16 @@ function obj52(v: unknown, d: number): boolean {
   if (o["pid"] !== undefined && !(isNum(o["pid"]))) return false;
   if (o["path"] !== undefined && !(isStr(o["path"], MAX_MESSAGE_STRING))) return false;
   if (o["syscall"] !== undefined && !(isStr(o["syscall"], MAX_MESSAGE_STRING))) return false;
-  if (o["details"] !== undefined && !(rec51(o["details"], d + 1))) return false;
+  if (o["details"] !== undefined && !(rec50(o["details"], d + 1))) return false;
   if (o["docs"] !== undefined && !(isStr(o["docs"], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
 function t_NovaErrorJSON(v: unknown, d: number): boolean {
-  return obj52(v, d);
+  return obj51(v, d);
 }
 
-function obj53(v: unknown, d: number): boolean {
+function obj52(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","reqId","childPid","error"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "child-spawned")) return false;
@@ -496,15 +503,15 @@ function obj53(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj54(v: unknown, d: number): boolean {
-  return obj53(v, d);
+function obj53(v: unknown, d: number): boolean {
+  return obj52(v, d);
 }
 
 function t_InstallStatus(v: unknown, d: number): boolean {
   return (v === "queued" || v === "resolving" || v === "fetching" || v === "extracting" || v === "linking" || v === "seeding" || v === "done" || v === "failed" || v === "cancelled");
 }
 
-function obj55(v: unknown, d: number): boolean {
+function obj54(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["jobId","status","resolved","total","fetched","fromCache","bytes","current"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "jobId") || !(isStr(o["jobId"], MAX_MESSAGE_STRING))) return false;
@@ -519,10 +526,10 @@ function obj55(v: unknown, d: number): boolean {
 }
 
 function t_InstallProgress(v: unknown, d: number): boolean {
-  return obj55(v, d);
+  return obj54(v, d);
 }
 
-function obj56(v: unknown, d: number): boolean {
+function obj55(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","jobId","progress"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "npm-progress")) return false;
@@ -531,8 +538,14 @@ function obj56(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj57(v: unknown, d: number): boolean {
-  return obj56(v, d);
+function obj56(v: unknown, d: number): boolean {
+  return obj55(v, d);
+}
+
+function arr57(v: unknown, d: number): boolean {
+  if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
+  for (let i = 0; i < v.length; i++) if (!(isStr(v[i], MAX_MESSAGE_STRING))) return false;
+  return true;
 }
 
 function arr58(v: unknown, d: number): boolean {
@@ -541,29 +554,23 @@ function arr58(v: unknown, d: number): boolean {
   return true;
 }
 
-function arr59(v: unknown, d: number): boolean {
-  if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
-  for (let i = 0; i < v.length; i++) if (!(isStr(v[i], MAX_MESSAGE_STRING))) return false;
-  return true;
-}
-
-function obj60(v: unknown, d: number): boolean {
+function obj59(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["added","removed","changed","durationMs","skippedScripts","warnings"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "added") || !(isNum(o["added"]))) return false;
   if (!Object.hasOwn(o, "removed") || !(isNum(o["removed"]))) return false;
   if (!Object.hasOwn(o, "changed") || !(isNum(o["changed"]))) return false;
   if (!Object.hasOwn(o, "durationMs") || !(isNum(o["durationMs"]))) return false;
-  if (!Object.hasOwn(o, "skippedScripts") || !(arr58(o["skippedScripts"], d + 1))) return false;
-  if (!Object.hasOwn(o, "warnings") || !(arr59(o["warnings"], d + 1))) return false;
+  if (!Object.hasOwn(o, "skippedScripts") || !(arr57(o["skippedScripts"], d + 1))) return false;
+  if (!Object.hasOwn(o, "warnings") || !(arr58(o["warnings"], d + 1))) return false;
   return true;
 }
 
 function t_InstallResult(v: unknown, d: number): boolean {
-  return obj60(v, d);
+  return obj59(v, d);
 }
 
-function obj61(v: unknown, d: number): boolean {
+function obj60(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","jobId","result","error"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "npm-done")) return false;
@@ -573,11 +580,11 @@ function obj61(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj62(v: unknown, d: number): boolean {
-  return obj61(v, d);
+function obj61(v: unknown, d: number): boolean {
+  return obj60(v, d);
 }
 
-function obj63(v: unknown, d: number): boolean {
+function obj62(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","callId","result","error"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "async-result")) return false;
@@ -587,11 +594,11 @@ function obj63(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj64(v: unknown, d: number): boolean {
-  return obj63(v, d);
+function obj63(v: unknown, d: number): boolean {
+  return obj62(v, d);
 }
 
-function uni65(v: unknown, d: number): boolean {
+function uni64(v: unknown, d: number): boolean {
   if (!isPlain(v)) return false;
   switch ((v as Record<string, unknown>)["type"]) {
     case "init": return obj4(v, d);
@@ -599,31 +606,31 @@ function uni65(v: unknown, d: number): boolean {
     case "stdin": return obj12(v, d);
     case "signal": return obj14(v, d);
     case "resize": return obj16(v, d);
-    case "vfs-sync": return obj22(v, d);
-    case "vfs-invalidate": return obj24(v, d);
-    case "vfs-remap": return obj26(v, d);
-    case "fs-events": return obj31(v, d);
-    case "http-request": return obj35(v, d);
-    case "http-request-chunk": return obj37(v, d);
-    case "ws-open": return obj42(v, d);
-    case "ws-message": return obj44(v, d);
-    case "ws-close": return obj46(v, d);
-    case "child-stdout": return obj48(v, d);
-    case "child-stderr": return obj48(v, d);
-    case "child-exit": return obj50(v, d);
-    case "child-spawned": return obj54(v, d);
-    case "npm-progress": return obj57(v, d);
-    case "npm-done": return obj62(v, d);
-    case "async-result": return obj64(v, d);
+    case "vfs-sync": return obj21(v, d);
+    case "vfs-invalidate": return obj23(v, d);
+    case "vfs-remap": return obj25(v, d);
+    case "fs-events": return obj30(v, d);
+    case "http-request": return obj34(v, d);
+    case "http-request-chunk": return obj36(v, d);
+    case "ws-open": return obj41(v, d);
+    case "ws-message": return obj43(v, d);
+    case "ws-close": return obj45(v, d);
+    case "child-stdout": return obj47(v, d);
+    case "child-stderr": return obj47(v, d);
+    case "child-exit": return obj49(v, d);
+    case "child-spawned": return obj53(v, d);
+    case "npm-progress": return obj56(v, d);
+    case "npm-done": return obj61(v, d);
+    case "async-result": return obj63(v, d);
     default: return false;
   }
 }
 
 function t_KernelToWorker(v: unknown, d: number): boolean {
-  return uni65(v, d);
+  return uni64(v, d);
 }
 
-function obj66(v: unknown, d: number): boolean {
+function obj65(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","workerId","build"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "ready")) return false;
@@ -632,11 +639,11 @@ function obj66(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj67(v: unknown, d: number): boolean {
-  return obj66(v, d);
+function obj66(v: unknown, d: number): boolean {
+  return obj65(v, d);
 }
 
-function obj68(v: unknown, d: number): boolean {
+function obj67(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "started")) return false;
@@ -644,11 +651,11 @@ function obj68(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj69(v: unknown, d: number): boolean {
-  return obj68(v, d);
+function obj68(v: unknown, d: number): boolean {
+  return obj67(v, d);
 }
 
-function obj70(v: unknown, d: number): boolean {
+function obj69(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","data"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !((o["type"] === "stdout" || o["type"] === "stderr"))) return false;
@@ -657,11 +664,11 @@ function obj70(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj71(v: unknown, d: number): boolean {
-  return obj70(v, d);
+function obj70(v: unknown, d: number): boolean {
+  return obj69(v, d);
 }
 
-function obj72(v: unknown, d: number): boolean {
+function obj71(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","code","signal"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "exit")) return false;
@@ -671,11 +678,11 @@ function obj72(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj73(v: unknown, d: number): boolean {
-  return obj72(v, d);
+function obj72(v: unknown, d: number): boolean {
+  return obj71(v, d);
 }
 
-function obj74(v: unknown, d: number): boolean {
+function obj73(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","code"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "shell-done")) return false;
@@ -684,11 +691,11 @@ function obj74(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj75(v: unknown, d: number): boolean {
-  return obj74(v, d);
+function obj74(v: unknown, d: number): boolean {
+  return obj73(v, d);
 }
 
-function obj76(v: unknown, d: number): boolean {
+function obj75(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","enabled"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "raw-mode")) return false;
@@ -697,11 +704,11 @@ function obj76(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj77(v: unknown, d: number): boolean {
-  return obj76(v, d);
+function obj76(v: unknown, d: number): boolean {
+  return obj75(v, d);
 }
 
-function obj78(v: unknown, d: number): boolean {
+function obj77(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["kind","path","data","flag","mode"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "kind") || !(o["kind"] === "vfs-write")) return false;
@@ -712,11 +719,11 @@ function obj78(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj79(v: unknown, d: number): boolean {
-  return obj78(v, d);
+function obj78(v: unknown, d: number): boolean {
+  return obj77(v, d);
 }
 
-function obj80(v: unknown, d: number): boolean {
+function obj79(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["op","path","data","mode","flag"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "op") || !(o["op"] === "write")) return false;
@@ -727,11 +734,11 @@ function obj80(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj81(v: unknown, d: number): boolean {
-  return obj80(v, d);
+function obj80(v: unknown, d: number): boolean {
+  return obj79(v, d);
 }
 
-function obj82(v: unknown, d: number): boolean {
+function obj81(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["op","path","recursive","mode"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "op") || !(o["op"] === "mkdir")) return false;
@@ -741,11 +748,11 @@ function obj82(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj83(v: unknown, d: number): boolean {
-  return obj82(v, d);
+function obj82(v: unknown, d: number): boolean {
+  return obj81(v, d);
 }
 
-function obj84(v: unknown, d: number): boolean {
+function obj83(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["op","path","recursive","force"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "op") || !(o["op"] === "rm")) return false;
@@ -755,11 +762,11 @@ function obj84(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj85(v: unknown, d: number): boolean {
-  return obj84(v, d);
+function obj84(v: unknown, d: number): boolean {
+  return obj83(v, d);
 }
 
-function obj86(v: unknown, d: number): boolean {
+function obj85(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["op","path"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "op") || !(o["op"] === "rmdir")) return false;
@@ -767,11 +774,11 @@ function obj86(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj87(v: unknown, d: number): boolean {
-  return obj86(v, d);
+function obj86(v: unknown, d: number): boolean {
+  return obj85(v, d);
 }
 
-function obj88(v: unknown, d: number): boolean {
+function obj87(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["op","from","to"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "op") || !(o["op"] === "rename")) return false;
@@ -780,11 +787,11 @@ function obj88(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj89(v: unknown, d: number): boolean {
-  return obj88(v, d);
+function obj88(v: unknown, d: number): boolean {
+  return obj87(v, d);
 }
 
-function obj90(v: unknown, d: number): boolean {
+function obj89(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["op","target","path"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "op") || !(o["op"] === "symlink")) return false;
@@ -793,11 +800,11 @@ function obj90(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj91(v: unknown, d: number): boolean {
-  return obj90(v, d);
+function obj90(v: unknown, d: number): boolean {
+  return obj89(v, d);
 }
 
-function obj92(v: unknown, d: number): boolean {
+function obj91(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["op","existing","path"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "op") || !(o["op"] === "link")) return false;
@@ -806,11 +813,11 @@ function obj92(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj93(v: unknown, d: number): boolean {
-  return obj92(v, d);
+function obj92(v: unknown, d: number): boolean {
+  return obj91(v, d);
 }
 
-function obj94(v: unknown, d: number): boolean {
+function obj93(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["op","path","mode"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "op") || !(o["op"] === "chmod")) return false;
@@ -819,11 +826,11 @@ function obj94(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj95(v: unknown, d: number): boolean {
-  return obj94(v, d);
+function obj94(v: unknown, d: number): boolean {
+  return obj93(v, d);
 }
 
-function obj96(v: unknown, d: number): boolean {
+function obj95(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["op","path","atimeMs","mtimeMs"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "op") || !(o["op"] === "utimes")) return false;
@@ -833,11 +840,11 @@ function obj96(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj97(v: unknown, d: number): boolean {
-  return obj96(v, d);
+function obj96(v: unknown, d: number): boolean {
+  return obj95(v, d);
 }
 
-function obj98(v: unknown, d: number): boolean {
+function obj97(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["op","path","len"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "op") || !(o["op"] === "truncate")) return false;
@@ -846,32 +853,32 @@ function obj98(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj99(v: unknown, d: number): boolean {
-  return obj98(v, d);
+function obj98(v: unknown, d: number): boolean {
+  return obj97(v, d);
 }
 
-function uni100(v: unknown, d: number): boolean {
+function uni99(v: unknown, d: number): boolean {
   if (!isPlain(v)) return false;
   switch ((v as Record<string, unknown>)["op"]) {
-    case "write": return obj81(v, d);
-    case "mkdir": return obj83(v, d);
-    case "rm": return obj85(v, d);
-    case "rmdir": return obj87(v, d);
-    case "rename": return obj89(v, d);
-    case "symlink": return obj91(v, d);
-    case "link": return obj93(v, d);
-    case "chmod": return obj95(v, d);
-    case "utimes": return obj97(v, d);
-    case "truncate": return obj99(v, d);
+    case "write": return obj80(v, d);
+    case "mkdir": return obj82(v, d);
+    case "rm": return obj84(v, d);
+    case "rmdir": return obj86(v, d);
+    case "rename": return obj88(v, d);
+    case "symlink": return obj90(v, d);
+    case "link": return obj92(v, d);
+    case "chmod": return obj94(v, d);
+    case "utimes": return obj96(v, d);
+    case "truncate": return obj98(v, d);
     default: return false;
   }
 }
 
 function t_VfsOp(v: unknown, d: number): boolean {
-  return uni100(v, d);
+  return uni99(v, d);
 }
 
-function obj101(v: unknown, d: number): boolean {
+function obj100(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["kind","op"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "kind") || !(o["kind"] === "vfs-op")) return false;
@@ -879,17 +886,17 @@ function obj101(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj102(v: unknown, d: number): boolean {
-  return obj101(v, d);
+function obj101(v: unknown, d: number): boolean {
+  return obj100(v, d);
 }
 
-function arr103(v: unknown, d: number): boolean {
+function arr102(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
   for (let i = 0; i < v.length; i++) if (!(isStr(v[i], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
-function rec104(v: unknown, d: number): boolean {
+function rec103(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH) return false;
   const keys = Object.keys(v);
   if (keys.length > MAX_MESSAGE_ARRAY || Object.getOwnPropertySymbols(v).length > 0) return false;
@@ -900,11 +907,11 @@ function rec104(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj105(v: unknown, d: number): boolean {
+function obj104(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["cwd","env","shell","detached","stdio","ipc","terminal","timeoutMs","maxBuffer"])) return false;
   const o = v as Record<string, unknown>;
   if (o["cwd"] !== undefined && !(isStr(o["cwd"], MAX_MESSAGE_STRING))) return false;
-  if (o["env"] !== undefined && !(rec104(o["env"], d + 1))) return false;
+  if (o["env"] !== undefined && !(rec103(o["env"], d + 1))) return false;
   if (o["shell"] !== undefined && !(typeof o["shell"] === 'boolean')) return false;
   if (o["detached"] !== undefined && !(typeof o["detached"] === 'boolean')) return false;
   if (o["stdio"] !== undefined && !((o["stdio"] === "pipe" || o["stdio"] === "inherit" || o["stdio"] === "ignore"))) return false;
@@ -916,24 +923,24 @@ function obj105(v: unknown, d: number): boolean {
 }
 
 function t_ChildSpawnOptions(v: unknown, d: number): boolean {
-  return obj105(v, d);
+  return obj104(v, d);
 }
 
-function obj106(v: unknown, d: number): boolean {
+function obj105(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["kind","command","args","opts"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "kind") || !(o["kind"] === "spawn-sync")) return false;
   if (!Object.hasOwn(o, "command") || !(isStr(o["command"], MAX_MESSAGE_STRING))) return false;
-  if (!Object.hasOwn(o, "args") || !(arr103(o["args"], d + 1))) return false;
+  if (!Object.hasOwn(o, "args") || !(arr102(o["args"], d + 1))) return false;
   if (!Object.hasOwn(o, "opts") || !(t_ChildSpawnOptions(o["opts"], d + 1))) return false;
   return true;
 }
 
-function obj107(v: unknown, d: number): boolean {
-  return obj106(v, d);
+function obj106(v: unknown, d: number): boolean {
+  return obj105(v, d);
 }
 
-function obj108(v: unknown, d: number): boolean {
+function obj107(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["kind","maxBytes"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "kind") || !(o["kind"] === "stdin-read-sync")) return false;
@@ -941,11 +948,11 @@ function obj108(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj109(v: unknown, d: number): boolean {
-  return obj108(v, d);
+function obj108(v: unknown, d: number): boolean {
+  return obj107(v, d);
 }
 
-function obj110(v: unknown, d: number): boolean {
+function obj109(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["kind","path","recursive","persistent"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "kind") || !(o["kind"] === "watch-register")) return false;
@@ -955,11 +962,11 @@ function obj110(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj111(v: unknown, d: number): boolean {
-  return obj110(v, d);
+function obj110(v: unknown, d: number): boolean {
+  return obj109(v, d);
 }
 
-function obj112(v: unknown, d: number): boolean {
+function obj111(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["kind","path"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "kind") || !(o["kind"] === "resolve-lazy-sync")) return false;
@@ -967,28 +974,28 @@ function obj112(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj113(v: unknown, d: number): boolean {
-  return obj112(v, d);
+function obj112(v: unknown, d: number): boolean {
+  return obj111(v, d);
 }
 
-function uni114(v: unknown, d: number): boolean {
+function uni113(v: unknown, d: number): boolean {
   if (!isPlain(v)) return false;
   switch ((v as Record<string, unknown>)["kind"]) {
-    case "vfs-write": return obj79(v, d);
-    case "vfs-op": return obj102(v, d);
-    case "spawn-sync": return obj107(v, d);
-    case "stdin-read-sync": return obj109(v, d);
-    case "watch-register": return obj111(v, d);
-    case "resolve-lazy-sync": return obj113(v, d);
+    case "vfs-write": return obj78(v, d);
+    case "vfs-op": return obj101(v, d);
+    case "spawn-sync": return obj106(v, d);
+    case "stdin-read-sync": return obj108(v, d);
+    case "watch-register": return obj110(v, d);
+    case "resolve-lazy-sync": return obj112(v, d);
     default: return false;
   }
 }
 
 function t_SyncCall(v: unknown, d: number): boolean {
-  return uni114(v, d);
+  return uni113(v, d);
 }
 
-function obj115(v: unknown, d: number): boolean {
+function obj114(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","handle","call"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "sync-call")) return false;
@@ -998,11 +1005,24 @@ function obj115(v: unknown, d: number): boolean {
   return true;
 }
 
+function obj115(v: unknown, d: number): boolean {
+  return obj114(v, d);
+}
+
 function obj116(v: unknown, d: number): boolean {
-  return obj115(v, d);
+  if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","generation"])) return false;
+  const o = v as Record<string, unknown>;
+  if (!Object.hasOwn(o, "type") || !(o["type"] === "vfs-remap-ack")) return false;
+  if (!Object.hasOwn(o, "pid") || !(isNum(o["pid"]))) return false;
+  if (!Object.hasOwn(o, "generation") || !(isNum(o["generation"]))) return false;
+  return true;
 }
 
 function obj117(v: unknown, d: number): boolean {
+  return obj116(v, d);
+}
+
+function obj118(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["kind","op"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "kind") || !(o["kind"] === "vfs-op")) return false;
@@ -1010,11 +1030,11 @@ function obj117(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj118(v: unknown, d: number): boolean {
-  return obj117(v, d);
+function obj119(v: unknown, d: number): boolean {
+  return obj118(v, d);
 }
 
-function obj119(v: unknown, d: number): boolean {
+function obj120(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["kind","path"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "kind") || !(o["kind"] === "readdir-lazy")) return false;
@@ -1022,11 +1042,11 @@ function obj119(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj120(v: unknown, d: number): boolean {
-  return obj119(v, d);
+function obj121(v: unknown, d: number): boolean {
+  return obj120(v, d);
 }
 
-function obj121(v: unknown, d: number): boolean {
+function obj122(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["kind","path","recursive","persistent"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "kind") || !(o["kind"] === "watch")) return false;
@@ -1036,11 +1056,11 @@ function obj121(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj122(v: unknown, d: number): boolean {
-  return obj121(v, d);
+function obj123(v: unknown, d: number): boolean {
+  return obj122(v, d);
 }
 
-function obj123(v: unknown, d: number): boolean {
+function obj124(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["kind","watchId"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "kind") || !(o["kind"] === "unwatch")) return false;
@@ -1048,55 +1068,55 @@ function obj123(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj124(v: unknown, d: number): boolean {
-  return obj123(v, d);
+function obj125(v: unknown, d: number): boolean {
+  return obj124(v, d);
 }
 
-function tup125(v: unknown, d: number): boolean {
+function tup126(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length !== 2) return false;
   if (!(isStr(v[0], MAX_MESSAGE_STRING))) return false;
   if (!(isStr(v[1], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
-function arr126(v: unknown, d: number): boolean {
+function arr127(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_HEADER_PAIRS || d > MAX_MESSAGE_DEPTH) return false;
-  for (let i = 0; i < v.length; i++) if (!(tup125(v[i], d + 1))) return false;
+  for (let i = 0; i < v.length; i++) if (!(tup126(v[i], d + 1))) return false;
   return true;
 }
 
-function obj127(v: unknown, d: number): boolean {
+function obj128(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["kind","url","method","headers","body"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "kind") || !(o["kind"] === "egress-fetch")) return false;
   if (!Object.hasOwn(o, "url") || !(isStr(o["url"], MAX_URL_LENGTH))) return false;
   if (!Object.hasOwn(o, "method") || !(isStr(o["method"], MAX_MESSAGE_STRING))) return false;
-  if (!Object.hasOwn(o, "headers") || !(arr126(o["headers"], d + 1))) return false;
+  if (!Object.hasOwn(o, "headers") || !(arr127(o["headers"], d + 1))) return false;
   if (o["body"] !== undefined && !(isBytes(o["body"]))) return false;
   return true;
 }
 
-function obj128(v: unknown, d: number): boolean {
-  return obj127(v, d);
+function obj129(v: unknown, d: number): boolean {
+  return obj128(v, d);
 }
 
-function uni129(v: unknown, d: number): boolean {
+function uni130(v: unknown, d: number): boolean {
   if (!isPlain(v)) return false;
   switch ((v as Record<string, unknown>)["kind"]) {
-    case "vfs-op": return obj118(v, d);
-    case "readdir-lazy": return obj120(v, d);
-    case "watch": return obj122(v, d);
-    case "unwatch": return obj124(v, d);
-    case "egress-fetch": return obj128(v, d);
+    case "vfs-op": return obj119(v, d);
+    case "readdir-lazy": return obj121(v, d);
+    case "watch": return obj123(v, d);
+    case "unwatch": return obj125(v, d);
+    case "egress-fetch": return obj129(v, d);
     default: return false;
   }
 }
 
 function t_AsyncCall(v: unknown, d: number): boolean {
-  return uni129(v, d);
+  return uni130(v, d);
 }
 
-function obj130(v: unknown, d: number): boolean {
+function obj131(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","callId","call"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "async-call")) return false;
@@ -1106,11 +1126,11 @@ function obj130(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj131(v: unknown, d: number): boolean {
-  return obj130(v, d);
+function obj132(v: unknown, d: number): boolean {
+  return obj131(v, d);
 }
 
-function obj132(v: unknown, d: number): boolean {
+function obj133(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","port","host","kind"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "server-listen")) return false;
@@ -1121,11 +1141,11 @@ function obj132(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj133(v: unknown, d: number): boolean {
-  return obj132(v, d);
+function obj134(v: unknown, d: number): boolean {
+  return obj133(v, d);
 }
 
-function obj134(v: unknown, d: number): boolean {
+function obj135(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","port"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "server-close")) return false;
@@ -1134,24 +1154,24 @@ function obj134(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj135(v: unknown, d: number): boolean {
-  return obj134(v, d);
+function obj136(v: unknown, d: number): boolean {
+  return obj135(v, d);
 }
 
-function tup136(v: unknown, d: number): boolean {
+function tup137(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length !== 2) return false;
   if (!(isStr(v[0], MAX_MESSAGE_STRING))) return false;
   if (!(isStr(v[1], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
-function arr137(v: unknown, d: number): boolean {
+function arr138(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_HEADER_PAIRS || d > MAX_MESSAGE_DEPTH) return false;
-  for (let i = 0; i < v.length; i++) if (!(tup136(v[i], d + 1))) return false;
+  for (let i = 0; i < v.length; i++) if (!(tup137(v[i], d + 1))) return false;
   return true;
 }
 
-function obj138(v: unknown, d: number): boolean {
+function obj139(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","reqId","status","statusText","headers"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "http-response-head")) return false;
@@ -1159,15 +1179,15 @@ function obj138(v: unknown, d: number): boolean {
   if (!Object.hasOwn(o, "reqId") || !(isStr(o["reqId"], MAX_MESSAGE_STRING))) return false;
   if (!Object.hasOwn(o, "status") || !(isNum(o["status"]))) return false;
   if (!Object.hasOwn(o, "statusText") || !(isStr(o["statusText"], MAX_MESSAGE_STRING))) return false;
-  if (!Object.hasOwn(o, "headers") || !(arr137(o["headers"], d + 1))) return false;
+  if (!Object.hasOwn(o, "headers") || !(arr138(o["headers"], d + 1))) return false;
   return true;
 }
 
-function obj139(v: unknown, d: number): boolean {
-  return obj138(v, d);
+function obj140(v: unknown, d: number): boolean {
+  return obj139(v, d);
 }
 
-function obj140(v: unknown, d: number): boolean {
+function obj141(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","reqId","data"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "http-response-chunk")) return false;
@@ -1177,11 +1197,11 @@ function obj140(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj141(v: unknown, d: number): boolean {
-  return obj140(v, d);
+function obj142(v: unknown, d: number): boolean {
+  return obj141(v, d);
 }
 
-function obj142(v: unknown, d: number): boolean {
+function obj143(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","reqId","error"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "http-response-end")) return false;
@@ -1191,11 +1211,11 @@ function obj142(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj143(v: unknown, d: number): boolean {
-  return obj142(v, d);
+function obj144(v: unknown, d: number): boolean {
+  return obj143(v, d);
 }
 
-function obj144(v: unknown, d: number): boolean {
+function obj145(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","connId","protocol"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "ws-accept")) return false;
@@ -1205,11 +1225,11 @@ function obj144(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj145(v: unknown, d: number): boolean {
-  return obj144(v, d);
+function obj146(v: unknown, d: number): boolean {
+  return obj145(v, d);
 }
 
-function obj146(v: unknown, d: number): boolean {
+function obj147(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","connId","data"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "ws-send")) return false;
@@ -1219,11 +1239,11 @@ function obj146(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj147(v: unknown, d: number): boolean {
-  return obj146(v, d);
+function obj148(v: unknown, d: number): boolean {
+  return obj147(v, d);
 }
 
-function obj148(v: unknown, d: number): boolean {
+function obj149(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","connId","code","reason"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "ws-close")) return false;
@@ -1234,33 +1254,33 @@ function obj148(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj149(v: unknown, d: number): boolean {
-  return obj148(v, d);
+function obj150(v: unknown, d: number): boolean {
+  return obj149(v, d);
 }
 
-function arr150(v: unknown, d: number): boolean {
+function arr151(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
   for (let i = 0; i < v.length; i++) if (!(isStr(v[i], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
-function obj151(v: unknown, d: number): boolean {
+function obj152(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","reqId","command","args","opts"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "spawn-child")) return false;
   if (!Object.hasOwn(o, "pid") || !(isNum(o["pid"]))) return false;
   if (!Object.hasOwn(o, "reqId") || !(isStr(o["reqId"], MAX_MESSAGE_STRING))) return false;
   if (!Object.hasOwn(o, "command") || !(isStr(o["command"], MAX_MESSAGE_STRING))) return false;
-  if (!Object.hasOwn(o, "args") || !(arr150(o["args"], d + 1))) return false;
+  if (!Object.hasOwn(o, "args") || !(arr151(o["args"], d + 1))) return false;
   if (!Object.hasOwn(o, "opts") || !(t_ChildSpawnOptions(o["opts"], d + 1))) return false;
   return true;
 }
 
-function obj152(v: unknown, d: number): boolean {
-  return obj151(v, d);
+function obj153(v: unknown, d: number): boolean {
+  return obj152(v, d);
 }
 
-function obj153(v: unknown, d: number): boolean {
+function obj154(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","childPid","data","eof"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "child-stdin")) return false;
@@ -1271,11 +1291,11 @@ function obj153(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj154(v: unknown, d: number): boolean {
-  return obj153(v, d);
+function obj155(v: unknown, d: number): boolean {
+  return obj154(v, d);
 }
 
-function obj155(v: unknown, d: number): boolean {
+function obj156(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","childPid","signal"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "child-kill")) return false;
@@ -1285,11 +1305,11 @@ function obj155(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj156(v: unknown, d: number): boolean {
-  return obj155(v, d);
+function obj157(v: unknown, d: number): boolean {
+  return obj156(v, d);
 }
 
-function rec157(v: unknown, d: number): boolean {
+function rec158(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH) return false;
   const keys = Object.keys(v);
   if (keys.length > MAX_MESSAGE_ARRAY || Object.getOwnPropertySymbols(v).length > 0) return false;
@@ -1300,34 +1320,34 @@ function rec157(v: unknown, d: number): boolean {
   return true;
 }
 
-function arr158(v: unknown, d: number): boolean {
-  if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
-  for (let i = 0; i < v.length; i++) if (!(isStr(v[i], MAX_MESSAGE_STRING))) return false;
-  return true;
-}
-
 function arr159(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
   for (let i = 0; i < v.length; i++) if (!(isStr(v[i], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
-function obj160(v: unknown, d: number): boolean {
+function arr160(v: unknown, d: number): boolean {
+  if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
+  for (let i = 0; i < v.length; i++) if (!(isStr(v[i], MAX_MESSAGE_STRING))) return false;
+  return true;
+}
+
+function obj161(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["workerData","env","argv","execArgv","eval"])) return false;
   const o = v as Record<string, unknown>;
   if (o["workerData"] !== undefined && !(isSafeUnknown(o["workerData"], d + 1))) return false;
-  if (o["env"] !== undefined && !(rec157(o["env"], d + 1))) return false;
-  if (o["argv"] !== undefined && !(arr158(o["argv"], d + 1))) return false;
-  if (o["execArgv"] !== undefined && !(arr159(o["execArgv"], d + 1))) return false;
+  if (o["env"] !== undefined && !(rec158(o["env"], d + 1))) return false;
+  if (o["argv"] !== undefined && !(arr159(o["argv"], d + 1))) return false;
+  if (o["execArgv"] !== undefined && !(arr160(o["execArgv"], d + 1))) return false;
   if (o["eval"] !== undefined && !(typeof o["eval"] === 'boolean')) return false;
   return true;
 }
 
 function t_ThreadOptions(v: unknown, d: number): boolean {
-  return obj160(v, d);
+  return obj161(v, d);
 }
 
-function obj161(v: unknown, d: number): boolean {
+function obj162(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","reqId","filename","options"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "spawn-thread")) return false;
@@ -1338,21 +1358,21 @@ function obj161(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj162(v: unknown, d: number): boolean {
-  return obj161(v, d);
+function obj163(v: unknown, d: number): boolean {
+  return obj162(v, d);
 }
 
-function arr163(v: unknown, d: number): boolean {
+function arr164(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
   for (let i = 0; i < v.length; i++) if (!(isStr(v[i], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
-function obj164(v: unknown, d: number): boolean {
+function obj165(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["cwd","packages","dev","exact","optional","save","ci","uninstall","force","legacyPeerDeps"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "cwd") || !(isStr(o["cwd"], MAX_MESSAGE_STRING))) return false;
-  if (!Object.hasOwn(o, "packages") || !(arr163(o["packages"], d + 1))) return false;
+  if (!Object.hasOwn(o, "packages") || !(arr164(o["packages"], d + 1))) return false;
   if (o["dev"] !== undefined && !(typeof o["dev"] === 'boolean')) return false;
   if (o["exact"] !== undefined && !(typeof o["exact"] === 'boolean')) return false;
   if (o["optional"] !== undefined && !(typeof o["optional"] === 'boolean')) return false;
@@ -1365,10 +1385,10 @@ function obj164(v: unknown, d: number): boolean {
 }
 
 function t_InstallRequest(v: unknown, d: number): boolean {
-  return obj164(v, d);
+  return obj165(v, d);
 }
 
-function obj165(v: unknown, d: number): boolean {
+function obj166(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","jobId","request"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "npm-install")) return false;
@@ -1378,11 +1398,11 @@ function obj165(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj166(v: unknown, d: number): boolean {
-  return obj165(v, d);
+function obj167(v: unknown, d: number): boolean {
+  return obj166(v, d);
 }
 
-function obj167(v: unknown, d: number): boolean {
+function obj168(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","level","msg","data"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "log")) return false;
@@ -1393,79 +1413,80 @@ function obj167(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj168(v: unknown, d: number): boolean {
-  return obj167(v, d);
+function obj169(v: unknown, d: number): boolean {
+  return obj168(v, d);
 }
 
-function arr169(v: unknown, d: number): boolean {
+function arr170(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
   for (let i = 0; i < v.length; i++) if (!(isStr(v[i], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
-function obj170(v: unknown, d: number): boolean {
+function obj171(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","pid","error","recentModules"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "crash")) return false;
   if (!Object.hasOwn(o, "pid") || !(isNum(o["pid"]))) return false;
   if (!Object.hasOwn(o, "error") || !(t_NovaErrorJSON(o["error"], d + 1))) return false;
-  if (!Object.hasOwn(o, "recentModules") || !(arr169(o["recentModules"], d + 1))) return false;
+  if (!Object.hasOwn(o, "recentModules") || !(arr170(o["recentModules"], d + 1))) return false;
   return true;
 }
 
-function obj171(v: unknown, d: number): boolean {
-  return obj170(v, d);
+function obj172(v: unknown, d: number): boolean {
+  return obj171(v, d);
 }
 
-function uni172(v: unknown, d: number): boolean {
+function uni173(v: unknown, d: number): boolean {
   if (!isPlain(v)) return false;
   switch ((v as Record<string, unknown>)["type"]) {
-    case "ready": return obj67(v, d);
-    case "started": return obj69(v, d);
-    case "stdout": return obj71(v, d);
-    case "stderr": return obj71(v, d);
-    case "exit": return obj73(v, d);
-    case "shell-done": return obj75(v, d);
-    case "raw-mode": return obj77(v, d);
-    case "sync-call": return obj116(v, d);
-    case "async-call": return obj131(v, d);
-    case "server-listen": return obj133(v, d);
-    case "server-close": return obj135(v, d);
-    case "http-response-head": return obj139(v, d);
-    case "http-response-chunk": return obj141(v, d);
-    case "http-response-end": return obj143(v, d);
-    case "ws-accept": return obj145(v, d);
-    case "ws-send": return obj147(v, d);
-    case "ws-close": return obj149(v, d);
-    case "spawn-child": return obj152(v, d);
-    case "child-stdin": return obj154(v, d);
-    case "child-kill": return obj156(v, d);
-    case "spawn-thread": return obj162(v, d);
-    case "npm-install": return obj166(v, d);
-    case "log": return obj168(v, d);
-    case "crash": return obj171(v, d);
+    case "ready": return obj66(v, d);
+    case "started": return obj68(v, d);
+    case "stdout": return obj70(v, d);
+    case "stderr": return obj70(v, d);
+    case "exit": return obj72(v, d);
+    case "shell-done": return obj74(v, d);
+    case "raw-mode": return obj76(v, d);
+    case "sync-call": return obj115(v, d);
+    case "vfs-remap-ack": return obj117(v, d);
+    case "async-call": return obj132(v, d);
+    case "server-listen": return obj134(v, d);
+    case "server-close": return obj136(v, d);
+    case "http-response-head": return obj140(v, d);
+    case "http-response-chunk": return obj142(v, d);
+    case "http-response-end": return obj144(v, d);
+    case "ws-accept": return obj146(v, d);
+    case "ws-send": return obj148(v, d);
+    case "ws-close": return obj150(v, d);
+    case "spawn-child": return obj153(v, d);
+    case "child-stdin": return obj155(v, d);
+    case "child-kill": return obj157(v, d);
+    case "spawn-thread": return obj163(v, d);
+    case "npm-install": return obj167(v, d);
+    case "log": return obj169(v, d);
+    case "crash": return obj172(v, d);
     default: return false;
   }
 }
 
 function t_WorkerToKernel(v: unknown, d: number): boolean {
-  return uni172(v, d);
+  return uni173(v, d);
 }
 
-function tup173(v: unknown, d: number): boolean {
+function tup174(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length !== 2) return false;
   if (!(isStr(v[0], MAX_MESSAGE_STRING))) return false;
   if (!(isStr(v[1], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
-function arr174(v: unknown, d: number): boolean {
+function arr175(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_HEADER_PAIRS || d > MAX_MESSAGE_DEPTH) return false;
-  for (let i = 0; i < v.length; i++) if (!(tup173(v[i], d + 1))) return false;
+  for (let i = 0; i < v.length; i++) if (!(tup174(v[i], d + 1))) return false;
   return true;
 }
 
-function obj175(v: unknown, d: number): boolean {
+function obj176(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","reqId","port","method","url","headers","body"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "proxy-request")) return false;
@@ -1473,16 +1494,16 @@ function obj175(v: unknown, d: number): boolean {
   if (!Object.hasOwn(o, "port") || !(isNum(o["port"]))) return false;
   if (!Object.hasOwn(o, "method") || !(isStr(o["method"], MAX_MESSAGE_STRING))) return false;
   if (!Object.hasOwn(o, "url") || !(isStr(o["url"], MAX_URL_LENGTH))) return false;
-  if (!Object.hasOwn(o, "headers") || !(arr174(o["headers"], d + 1))) return false;
+  if (!Object.hasOwn(o, "headers") || !(arr175(o["headers"], d + 1))) return false;
   if (o["body"] !== undefined && !(o["body"] instanceof ArrayBuffer)) return false;
   return true;
 }
 
-function obj176(v: unknown, d: number): boolean {
-  return obj175(v, d);
+function obj177(v: unknown, d: number): boolean {
+  return obj176(v, d);
 }
 
-function obj177(v: unknown, d: number): boolean {
+function obj178(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","reqId","paused"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "pause")) return false;
@@ -1491,52 +1512,52 @@ function obj177(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj178(v: unknown, d: number): boolean {
-  return obj177(v, d);
+function obj179(v: unknown, d: number): boolean {
+  return obj178(v, d);
 }
 
-function uni179(v: unknown, d: number): boolean {
+function uni180(v: unknown, d: number): boolean {
   if (!isPlain(v)) return false;
   switch ((v as Record<string, unknown>)["type"]) {
-    case "proxy-request": return obj176(v, d);
-    case "pause": return obj178(v, d);
+    case "proxy-request": return obj177(v, d);
+    case "pause": return obj179(v, d);
     default: return false;
   }
 }
 
 function t_SwToKernel(v: unknown, d: number): boolean {
-  return uni179(v, d);
+  return uni180(v, d);
 }
 
-function tup180(v: unknown, d: number): boolean {
+function tup181(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length !== 2) return false;
   if (!(isStr(v[0], MAX_MESSAGE_STRING))) return false;
   if (!(isStr(v[1], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
-function arr181(v: unknown, d: number): boolean {
+function arr182(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_HEADER_PAIRS || d > MAX_MESSAGE_DEPTH) return false;
-  for (let i = 0; i < v.length; i++) if (!(tup180(v[i], d + 1))) return false;
+  for (let i = 0; i < v.length; i++) if (!(tup181(v[i], d + 1))) return false;
   return true;
 }
 
-function obj182(v: unknown, d: number): boolean {
+function obj183(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","reqId","status","statusText","headers"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "proxy-response-head")) return false;
   if (!Object.hasOwn(o, "reqId") || !(isStr(o["reqId"], MAX_MESSAGE_STRING))) return false;
   if (!Object.hasOwn(o, "status") || !(isNum(o["status"]))) return false;
   if (!Object.hasOwn(o, "statusText") || !(isStr(o["statusText"], MAX_MESSAGE_STRING))) return false;
-  if (!Object.hasOwn(o, "headers") || !(arr181(o["headers"], d + 1))) return false;
+  if (!Object.hasOwn(o, "headers") || !(arr182(o["headers"], d + 1))) return false;
   return true;
 }
 
-function obj183(v: unknown, d: number): boolean {
-  return obj182(v, d);
+function obj184(v: unknown, d: number): boolean {
+  return obj183(v, d);
 }
 
-function obj184(v: unknown, d: number): boolean {
+function obj185(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","reqId","data"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "proxy-response-chunk")) return false;
@@ -1545,11 +1566,11 @@ function obj184(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj185(v: unknown, d: number): boolean {
-  return obj184(v, d);
+function obj186(v: unknown, d: number): boolean {
+  return obj185(v, d);
 }
 
-function obj186(v: unknown, d: number): boolean {
+function obj187(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","reqId","error"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "proxy-response-end")) return false;
@@ -1558,25 +1579,25 @@ function obj186(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj187(v: unknown, d: number): boolean {
-  return obj186(v, d);
+function obj188(v: unknown, d: number): boolean {
+  return obj187(v, d);
 }
 
-function uni188(v: unknown, d: number): boolean {
+function uni189(v: unknown, d: number): boolean {
   if (!isPlain(v)) return false;
   switch ((v as Record<string, unknown>)["type"]) {
-    case "proxy-response-head": return obj183(v, d);
-    case "proxy-response-chunk": return obj185(v, d);
-    case "proxy-response-end": return obj187(v, d);
+    case "proxy-response-head": return obj184(v, d);
+    case "proxy-response-chunk": return obj186(v, d);
+    case "proxy-response-end": return obj188(v, d);
     default: return false;
   }
 }
 
 function t_KernelToSw(v: unknown, d: number): boolean {
-  return uni188(v, d);
+  return uni189(v, d);
 }
 
-function obj189(v: unknown, d: number): boolean {
+function obj190(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","build"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "relay-ready")) return false;
@@ -1584,11 +1605,11 @@ function obj189(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj190(v: unknown, d: number): boolean {
-  return obj189(v, d);
+function obj191(v: unknown, d: number): boolean {
+  return obj190(v, d);
 }
 
-function obj191(v: unknown, d: number): boolean {
+function obj192(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","instanceId"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "need-port")) return false;
@@ -1596,24 +1617,24 @@ function obj191(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj192(v: unknown, d: number): boolean {
-  return obj191(v, d);
+function obj193(v: unknown, d: number): boolean {
+  return obj192(v, d);
 }
 
-function uni193(v: unknown, d: number): boolean {
+function uni194(v: unknown, d: number): boolean {
   if (!isPlain(v)) return false;
   switch ((v as Record<string, unknown>)["type"]) {
-    case "relay-ready": return obj190(v, d);
-    case "need-port": return obj192(v, d);
+    case "relay-ready": return obj191(v, d);
+    case "need-port": return obj193(v, d);
     default: return false;
   }
 }
 
 function t_RelayToHost(v: unknown, d: number): boolean {
-  return uni193(v, d);
+  return uni194(v, d);
 }
 
-function obj194(v: unknown, d: number): boolean {
+function obj195(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","instanceId","hostOrigin","port"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "attach")) return false;
@@ -1623,15 +1644,15 @@ function obj194(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj195(v: unknown, d: number): boolean {
-  return obj194(v, d);
-}
-
-function t_HostToRelay(v: unknown, d: number): boolean {
+function obj196(v: unknown, d: number): boolean {
   return obj195(v, d);
 }
 
-function obj196(v: unknown, d: number): boolean {
+function t_HostToRelay(v: unknown, d: number): boolean {
+  return obj196(v, d);
+}
+
+function obj197(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","instanceId","port"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "register-instance")) return false;
@@ -1640,35 +1661,35 @@ function obj196(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj197(v: unknown, d: number): boolean {
-  return obj196(v, d);
+function obj198(v: unknown, d: number): boolean {
+  return obj197(v, d);
 }
 
-function obj198(v: unknown, d: number): boolean {
+function obj199(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "keepalive")) return false;
   return true;
 }
 
-function obj199(v: unknown, d: number): boolean {
-  return obj198(v, d);
+function obj200(v: unknown, d: number): boolean {
+  return obj199(v, d);
 }
 
-function uni200(v: unknown, d: number): boolean {
+function uni201(v: unknown, d: number): boolean {
   if (!isPlain(v)) return false;
   switch ((v as Record<string, unknown>)["type"]) {
-    case "register-instance": return obj197(v, d);
-    case "keepalive": return obj199(v, d);
+    case "register-instance": return obj198(v, d);
+    case "keepalive": return obj200(v, d);
     default: return false;
   }
 }
 
 function t_RelayToSw(v: unknown, d: number): boolean {
-  return uni200(v, d);
+  return uni201(v, d);
 }
 
-function obj201(v: unknown, d: number): boolean {
+function obj202(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","instanceId","build"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "registered")) return false;
@@ -1677,11 +1698,11 @@ function obj201(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj202(v: unknown, d: number): boolean {
-  return obj201(v, d);
+function obj203(v: unknown, d: number): boolean {
+  return obj202(v, d);
 }
 
-function obj203(v: unknown, d: number): boolean {
+function obj204(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","instanceId"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "need-port")) return false;
@@ -1689,48 +1710,48 @@ function obj203(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj204(v: unknown, d: number): boolean {
-  return obj203(v, d);
+function obj205(v: unknown, d: number): boolean {
+  return obj204(v, d);
 }
 
-function uni205(v: unknown, d: number): boolean {
+function uni206(v: unknown, d: number): boolean {
   if (!isPlain(v)) return false;
   switch ((v as Record<string, unknown>)["type"]) {
-    case "registered": return obj202(v, d);
-    case "need-port": return obj204(v, d);
+    case "registered": return obj203(v, d);
+    case "need-port": return obj205(v, d);
     default: return false;
   }
 }
 
 function t_SwToRelay(v: unknown, d: number): boolean {
-  return uni205(v, d);
+  return uni206(v, d);
 }
 
 function t_PreviewSource(v: unknown, d: number): boolean {
   return v === "novanode-preview";
 }
 
-function arr206(v: unknown, d: number): boolean {
+function arr207(v: unknown, d: number): boolean {
   if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
   for (let i = 0; i < v.length; i++) if (!(isStr(v[i], MAX_MESSAGE_STRING))) return false;
   return true;
 }
 
-function obj207(v: unknown, d: number): boolean {
+function obj208(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["source","type","level","args"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "source") || !(t_PreviewSource(o["source"], d + 1))) return false;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "preview-console")) return false;
   if (!Object.hasOwn(o, "level") || !((o["level"] === "log" || o["level"] === "info" || o["level"] === "warn" || o["level"] === "error" || o["level"] === "debug"))) return false;
-  if (!Object.hasOwn(o, "args") || !(arr206(o["args"], d + 1))) return false;
+  if (!Object.hasOwn(o, "args") || !(arr207(o["args"], d + 1))) return false;
   return true;
 }
 
-function obj208(v: unknown, d: number): boolean {
-  return obj207(v, d);
+function obj209(v: unknown, d: number): boolean {
+  return obj208(v, d);
 }
 
-function obj209(v: unknown, d: number): boolean {
+function obj210(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["source","type","kind","message","stack","file","line","column"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "source") || !(t_PreviewSource(o["source"], d + 1))) return false;
@@ -1744,11 +1765,11 @@ function obj209(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj210(v: unknown, d: number): boolean {
-  return obj209(v, d);
+function obj211(v: unknown, d: number): boolean {
+  return obj210(v, d);
 }
 
-function obj211(v: unknown, d: number): boolean {
+function obj212(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["source","type","url"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "source") || !(t_PreviewSource(o["source"], d + 1))) return false;
@@ -1757,11 +1778,11 @@ function obj211(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj212(v: unknown, d: number): boolean {
-  return obj211(v, d);
+function obj213(v: unknown, d: number): boolean {
+  return obj212(v, d);
 }
 
-function obj213(v: unknown, d: number): boolean {
+function obj214(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["source","type","selector","sourceHint"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "source") || !(t_PreviewSource(o["source"], d + 1))) return false;
@@ -1771,11 +1792,11 @@ function obj213(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj214(v: unknown, d: number): boolean {
-  return obj213(v, d);
+function obj215(v: unknown, d: number): boolean {
+  return obj214(v, d);
 }
 
-function obj215(v: unknown, d: number): boolean {
+function obj216(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["source","type","nonce"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "source") || !(t_PreviewSource(o["source"], d + 1))) return false;
@@ -1784,27 +1805,27 @@ function obj215(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj216(v: unknown, d: number): boolean {
-  return obj215(v, d);
+function obj217(v: unknown, d: number): boolean {
+  return obj216(v, d);
 }
 
-function uni217(v: unknown, d: number): boolean {
+function uni218(v: unknown, d: number): boolean {
   if (!isPlain(v)) return false;
   switch ((v as Record<string, unknown>)["type"]) {
-    case "preview-console": return obj208(v, d);
-    case "preview-error": return obj210(v, d);
-    case "preview-navigate": return obj212(v, d);
-    case "preview-select": return obj214(v, d);
-    case "pong": return obj216(v, d);
+    case "preview-console": return obj209(v, d);
+    case "preview-error": return obj211(v, d);
+    case "preview-navigate": return obj213(v, d);
+    case "preview-select": return obj215(v, d);
+    case "pong": return obj217(v, d);
     default: return false;
   }
 }
 
 function t_PreviewToHost(v: unknown, d: number): boolean {
-  return uni217(v, d);
+  return uni218(v, d);
 }
 
-function obj218(v: unknown, d: number): boolean {
+function obj219(v: unknown, d: number): boolean {
   if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","nonce"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "ping")) return false;
@@ -1812,12 +1833,125 @@ function obj218(v: unknown, d: number): boolean {
   return true;
 }
 
-function obj219(v: unknown, d: number): boolean {
-  return obj218(v, d);
+function obj220(v: unknown, d: number): boolean {
+  return obj219(v, d);
 }
 
 function t_HostToPreview(v: unknown, d: number): boolean {
-  return obj219(v, d);
+  return obj220(v, d);
+}
+
+function obj221(v: unknown, d: number): boolean {
+  if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","id","path"])) return false;
+  const o = v as Record<string, unknown>;
+  if (!Object.hasOwn(o, "type") || !(o["type"] === "lazy-read")) return false;
+  if (!Object.hasOwn(o, "id") || !(isNum(o["id"]))) return false;
+  if (!Object.hasOwn(o, "path") || !(isStr(o["path"], MAX_MESSAGE_STRING))) return false;
+  return true;
+}
+
+function obj222(v: unknown, d: number): boolean {
+  return obj221(v, d);
+}
+
+function obj223(v: unknown, d: number): boolean {
+  if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","id","path","follow"])) return false;
+  const o = v as Record<string, unknown>;
+  if (!Object.hasOwn(o, "type") || !(o["type"] === "lazy-stat")) return false;
+  if (!Object.hasOwn(o, "id") || !(isNum(o["id"]))) return false;
+  if (!Object.hasOwn(o, "path") || !(isStr(o["path"], MAX_MESSAGE_STRING))) return false;
+  if (!Object.hasOwn(o, "follow") || !(typeof o["follow"] === 'boolean')) return false;
+  return true;
+}
+
+function obj224(v: unknown, d: number): boolean {
+  return obj223(v, d);
+}
+
+function obj225(v: unknown, d: number): boolean {
+  if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","id","path"])) return false;
+  const o = v as Record<string, unknown>;
+  if (!Object.hasOwn(o, "type") || !(o["type"] === "lazy-readdir")) return false;
+  if (!Object.hasOwn(o, "id") || !(isNum(o["id"]))) return false;
+  if (!Object.hasOwn(o, "path") || !(isStr(o["path"], MAX_MESSAGE_STRING))) return false;
+  return true;
+}
+
+function obj226(v: unknown, d: number): boolean {
+  return obj225(v, d);
+}
+
+function uni227(v: unknown, d: number): boolean {
+  if (!isPlain(v)) return false;
+  switch ((v as Record<string, unknown>)["type"]) {
+    case "lazy-read": return obj222(v, d);
+    case "lazy-stat": return obj224(v, d);
+    case "lazy-readdir": return obj226(v, d);
+    default: return false;
+  }
+}
+
+function t_LazyFsRequest(v: unknown, d: number): boolean {
+  return uni227(v, d);
+}
+
+function obj228(v: unknown, d: number): boolean {
+  if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["kind","mode","size","ino","nlink","mtimeMs","atimeMs","ctimeMs","birthtimeMs"])) return false;
+  const o = v as Record<string, unknown>;
+  if (!Object.hasOwn(o, "kind") || !((o["kind"] === "file" || o["kind"] === "dir" || o["kind"] === "symlink" || o["kind"] === "chardev"))) return false;
+  if (!Object.hasOwn(o, "mode") || !(isNum(o["mode"]))) return false;
+  if (!Object.hasOwn(o, "size") || !(isNum(o["size"]))) return false;
+  if (!Object.hasOwn(o, "ino") || !(isNum(o["ino"]))) return false;
+  if (!Object.hasOwn(o, "nlink") || !(isNum(o["nlink"]))) return false;
+  if (!Object.hasOwn(o, "mtimeMs") || !(isNum(o["mtimeMs"]))) return false;
+  if (!Object.hasOwn(o, "atimeMs") || !(isNum(o["atimeMs"]))) return false;
+  if (!Object.hasOwn(o, "ctimeMs") || !(isNum(o["ctimeMs"]))) return false;
+  if (!Object.hasOwn(o, "birthtimeMs") || !(isNum(o["birthtimeMs"]))) return false;
+  return true;
+}
+
+function t_LazyStat(v: unknown, d: number): boolean {
+  return obj228(v, d);
+}
+
+function obj229(v: unknown, d: number): boolean {
+  if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["name","kind"])) return false;
+  const o = v as Record<string, unknown>;
+  if (!Object.hasOwn(o, "name") || !(isStr(o["name"], MAX_MESSAGE_STRING))) return false;
+  if (!Object.hasOwn(o, "kind") || !((o["kind"] === "file" || o["kind"] === "dir" || o["kind"] === "symlink" || o["kind"] === "chardev"))) return false;
+  return true;
+}
+
+function obj230(v: unknown, d: number): boolean {
+  return obj229(v, d);
+}
+
+function arr231(v: unknown, d: number): boolean {
+  if (!Array.isArray(v) || v.length > MAX_MESSAGE_ARRAY || d > MAX_MESSAGE_DEPTH) return false;
+  for (let i = 0; i < v.length; i++) if (!(obj230(v[i], d + 1))) return false;
+  return true;
+}
+
+function obj232(v: unknown, d: number): boolean {
+  if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","id","path","data","stat","entries","promoted","error"])) return false;
+  const o = v as Record<string, unknown>;
+  if (!Object.hasOwn(o, "type") || !(o["type"] === "lazy-result")) return false;
+  if (!Object.hasOwn(o, "id") || !(isNum(o["id"]))) return false;
+  if (o["path"] !== undefined && !(isStr(o["path"], MAX_MESSAGE_STRING))) return false;
+  if (o["data"] !== undefined && !(isBytes(o["data"]))) return false;
+  if (o["stat"] !== undefined && !(t_LazyStat(o["stat"], d + 1))) return false;
+  if (o["entries"] !== undefined && !(arr231(o["entries"], d + 1))) return false;
+  if (o["promoted"] !== undefined && !(typeof o["promoted"] === 'boolean')) return false;
+  if (o["error"] !== undefined && !(t_NovaErrorJSON(o["error"], d + 1))) return false;
+  return true;
+}
+
+function obj233(v: unknown, d: number): boolean {
+  return obj232(v, d);
+}
+
+function t_LazyFsResponse(v: unknown, d: number): boolean {
+  return obj233(v, d);
 }
 
 /** Validates an incoming {@link KernelToWorker} message (08 §8.3). Never throws. */
@@ -1905,6 +2039,24 @@ export function isPreviewToHost(value: unknown): value is PreviewToHost {
 export function isHostToPreview(value: unknown): value is HostToPreview {
   try {
     return t_HostToPreview(value, 0);
+  } catch {
+    return false;
+  }
+}
+
+/** Validates an incoming {@link LazyFsRequest} message (08 §8.3). Never throws. */
+export function isLazyFsRequest(value: unknown): value is LazyFsRequest {
+  try {
+    return t_LazyFsRequest(value, 0);
+  } catch {
+    return false;
+  }
+}
+
+/** Validates an incoming {@link LazyFsResponse} message (08 §8.3). Never throws. */
+export function isLazyFsResponse(value: unknown): value is LazyFsResponse {
+  try {
+    return t_LazyFsResponse(value, 0);
   } catch {
     return false;
   }

@@ -132,6 +132,48 @@ export type AsyncCall =
   | { kind: 'unwatch'; watchId: number }
   | { kind: 'egress-fetch'; url: string; method: string; headers: [string, string][]; body?: Uint8Array };
 
+/**
+ * One changed path in a degraded-mode `vfs-sync` (07 §3.4, S3.5): enough for the worker to update
+ * its local snapshot. `data: null` = the path was deleted. Files over 1 MiB, and files under lazy
+ * dirs, are sent with `omitted: true` and no bytes (read them through the lazy FS).
+ */
+export interface VfsSyncFile {
+  path: string;
+  data: Uint8Array | null;
+  kind?: 'f' | 'd' | 'l';
+  mode?: number;
+  mtimeMs?: number;
+  inode?: number;
+  size?: number;
+  target?: string;
+  omitted?: boolean;
+}
+
+/** `stat` data returned by the lazy FS (07 §6). */
+export interface LazyStat {
+  kind: 'file' | 'dir' | 'symlink' | 'chardev';
+  mode: number;
+  size: number;
+  ino: number;
+  nlink: number;
+  mtimeMs: number;
+  atimeMs: number;
+  ctimeMs: number;
+  birthtimeMs: number;
+}
+
+/** Worker `LazyFsClient` → kernel `LazyFsServer`, on the per-worker `lazyFsPort` (07 §6). */
+export type LazyFsRequest =
+  | { type: 'lazy-read'; id: number; path: string }
+  | { type: 'lazy-stat'; id: number; path: string; follow: boolean }
+  | { type: 'lazy-readdir'; id: number; path: string };
+
+/** Kernel `LazyFsServer` → worker `LazyFsClient`. `path` is the physical path that answered. */
+export type LazyFsResponse = {
+  type: 'lazy-result'; id: number; path?: string; data?: Uint8Array; stat?: LazyStat;
+  entries?: Array<{ name: string; kind: 'file' | 'dir' | 'symlink' | 'chardev' }>; promoted?: boolean; error?: NovaErrorJSON;
+};
+
 /** Signals delivered as messages (SIGKILL is `worker.terminate()`, 08 §5). */
 export type MessageSignal = 'SIGINT' | 'SIGTERM' | 'SIGHUP' | 'SIGTSTP' | 'SIGCONT';
 
@@ -148,7 +190,7 @@ export type KernelToWorker =
   | { type: 'stdin'; data?: Uint8Array; eof?: boolean }
   | { type: 'signal'; signal: MessageSignal }
   | { type: 'resize'; cols: number; rows: number }
-  | { type: 'vfs-sync'; seq: number; paths: string[]; files?: Array<{ path: string; data: Uint8Array | null }> }
+  | { type: 'vfs-sync'; seq: number; paths: string[]; files?: VfsSyncFile[] }
   | { type: 'vfs-invalidate'; prefix: string }
   | { type: 'vfs-remap'; sab: SharedArrayBuffer; generation: number }
   | { type: 'fs-events'; watchId: number; events: Array<{ type: 'change' | 'rename'; path: string }> }
@@ -173,6 +215,7 @@ export type WorkerToKernel =
   | { type: 'shell-done'; pid: number; code: number }
   | { type: 'raw-mode'; pid: number; enabled: boolean }
   | { type: 'sync-call'; pid: number; handle: number; call: SyncCall }
+  | { type: 'vfs-remap-ack'; pid: number; generation: number }
   | { type: 'async-call'; pid: number; callId: number; call: AsyncCall }
   | { type: 'server-listen'; pid: number; port: number; host: string; kind: 'http' | 'ws' | 'net' }
   | { type: 'server-close'; pid: number; port: number }

@@ -60,6 +60,7 @@ const WORKER_TO_KERNEL: Record<string, unknown> = {
   'shell-done': { type: 'shell-done', pid: 100, code: 0 },
   'raw-mode': { type: 'raw-mode', pid: 100, enabled: true },
   'sync-call': { type: 'sync-call', pid: 100, handle: (1 << 16) | 3, call: { kind: 'vfs-op', op: { op: 'write', path: '/a', data: bytes(), flag: 'a' } } },
+  'vfs-remap-ack': { type: 'vfs-remap-ack', pid: 100, generation: 2 },
   'async-call': { type: 'async-call', pid: 100, callId: 1, call: { kind: 'egress-fetch', url: 'https://api.example.com/x', method: 'GET', headers: [] } },
   'server-listen': { type: 'server-listen', pid: 100, port: 5173, host: '::', kind: 'http' },
   'server-close': { type: 'server-close', pid: 100, port: 5173 },
