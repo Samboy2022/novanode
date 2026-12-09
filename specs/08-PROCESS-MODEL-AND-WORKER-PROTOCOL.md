@@ -195,3 +195,5 @@ self.onmessage = (e) => {
 `process.exit(code)` skips `beforeExit`, runs `exit` listeners synchronously, flushes, posts `exit`, and then the
 worker stops executing further guest code (throws an internal `ExitSignal` caught at the top level).
 Persistent processes (`persistent: true`, used by the interactive shell) never auto-exit.
+Exit codes set by the runtime (09 §5–§7): uncaught exception / unhandled rejection → 1; a throwing
+`uncaughtException` handler → 7; invalid `node` options → 9; unsettled top-level await → 13.

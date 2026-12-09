@@ -1,0 +1,334 @@
+{
+  "node": "v22",
+  "generator": "resolution.gen.mjs",
+  "cases": [
+    {
+      "label": "builtin bare fs (require)",
+      "specifier": "fs",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "node:fs"
+    },
+    {
+      "label": "builtin node:fs (import)",
+      "specifier": "node:fs",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": true,
+      "id": "node:fs"
+    },
+    {
+      "label": "builtin subpath fs/promises",
+      "specifier": "fs/promises",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": true,
+      "id": "node:fs/promises"
+    },
+    {
+      "label": "relative exact file (import)",
+      "specifier": "./rel-target.js",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": true,
+      "id": "/project/src/rel-target.js"
+    },
+    {
+      "label": "relative extension probe (require)",
+      "specifier": "../rel-target",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/src/rel-target.js"
+    },
+    {
+      "label": "relative json (require)",
+      "specifier": "../data",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/src/data.json"
+    },
+    {
+      "label": "directory with package.json#main (require)",
+      "specifier": "./folder-main",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/src/cjs-dir/folder-main/custom.js"
+    },
+    {
+      "label": "directory with index.js (require)",
+      "specifier": "./folder-idx",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/src/cjs-dir/folder-idx/index.js"
+    },
+    {
+      "label": "exports sugar root (require)",
+      "specifier": "sugar-pkg",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/node_modules/sugar-pkg/lib/entry.js"
+    },
+    {
+      "label": "exports sugar root (import)",
+      "specifier": "sugar-pkg",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": true,
+      "id": "/project/node_modules/sugar-pkg/lib/entry.js"
+    },
+    {
+      "label": "exports sugar unexported subpath (require)",
+      "specifier": "sugar-pkg/lib/secret.js",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": false,
+      "errorCode": "ERR_PACKAGE_PATH_NOT_EXPORTED"
+    },
+    {
+      "label": "exports sugar unexported subpath (import)",
+      "specifier": "sugar-pkg/lib/secret.js",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": false,
+      "errorCode": "ERR_PACKAGE_PATH_NOT_EXPORTED"
+    },
+    {
+      "label": "exports array scheme fallback",
+      "specifier": "fallback-pkg",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/node_modules/fallback-pkg/dist/ok.js"
+    },
+    {
+      "label": "exports array condition fallback",
+      "specifier": "fallback-pkg/cond",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/node_modules/fallback-pkg/dist/node-fallback.js"
+    },
+    {
+      "label": "exports pattern match",
+      "specifier": "pattern-pkg/features/auth.js",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": true,
+      "id": "/project/node_modules/pattern-pkg/src/features/auth.js"
+    },
+    {
+      "label": "exports null exact target blocked",
+      "specifier": "pattern-pkg/features/internal.js",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": false,
+      "errorCode": "ERR_PACKAGE_PATH_NOT_EXPORTED"
+    },
+    {
+      "label": "exports null wildcard target blocked",
+      "specifier": "pattern-pkg/blocked/secret.js",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": false,
+      "errorCode": "ERR_PACKAGE_PATH_NOT_EXPORTED"
+    },
+    {
+      "label": "nested conditions (import -> node-esm)",
+      "specifier": "cond-pkg",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": true,
+      "id": "/project/node_modules/cond-pkg/node-esm.mjs"
+    },
+    {
+      "label": "nested conditions (require -> node-cjs)",
+      "specifier": "cond-pkg",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/node_modules/cond-pkg/node-cjs.cjs"
+    },
+    {
+      "label": "module-sync condition in require mode",
+      "specifier": "cond-pkg/sync-esm",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/node_modules/cond-pkg/sync.mjs"
+    },
+    {
+      "label": "legacy browser/module/main ignores browser & module",
+      "specifier": "legacy-browser-pkg",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/node_modules/legacy-browser-pkg/node-main.js"
+    },
+    {
+      "label": "legacy subpath probing without exports",
+      "specifier": "legacy-browser-pkg/esm",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/node_modules/legacy-browser-pkg/esm.js"
+    },
+    {
+      "label": "scoped root (import)",
+      "specifier": "@scope/pkg",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": true,
+      "id": "/project/node_modules/@scope/pkg/index.js"
+    },
+    {
+      "label": "scoped subpath (import)",
+      "specifier": "@scope/pkg/helper",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": true,
+      "id": "/project/node_modules/@scope/pkg/lib/helper.js"
+    },
+    {
+      "label": "scoped unexported subpath",
+      "specifier": "@scope/pkg/lib/helper.js",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": false,
+      "errorCode": "ERR_PACKAGE_PATH_NOT_EXPORTED"
+    },
+    {
+      "label": "self-reference root (import)",
+      "specifier": "my-app",
+      "parent": "/src/utils/math.mjs",
+      "mode": "import",
+      "ok": true,
+      "id": "/project/src/index.mjs"
+    },
+    {
+      "label": "self-reference subpath (import)",
+      "specifier": "my-app/sub",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": true,
+      "id": "/project/src/sub.mjs"
+    },
+    {
+      "label": "self-reference subpath (require)",
+      "specifier": "my-app/sub",
+      "parent": "/src/caller.cjs",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/src/sub.cjs"
+    },
+    {
+      "label": "self-reference stops at nested package.json boundary",
+      "specifier": "my-app/sub",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": false,
+      "errorCode": "MODULE_NOT_FOUND"
+    },
+    {
+      "label": "#imports nested condition (import)",
+      "specifier": "#env",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": true,
+      "id": "/project/src/env-node.mjs"
+    },
+    {
+      "label": "#imports nested condition (require)",
+      "specifier": "#env",
+      "parent": "/src/caller.cjs",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/src/env-node.cjs"
+    },
+    {
+      "label": "#imports stops at nested package.json without imports (require)",
+      "specifier": "#env",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": false,
+      "errorCode": "MODULE_NOT_FOUND"
+    },
+    {
+      "label": "#imports pattern",
+      "specifier": "#utils/math",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": true,
+      "id": "/project/src/utils/math.mjs"
+    },
+    {
+      "label": "#imports external package alias",
+      "specifier": "#pkg-alias",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": true,
+      "id": "/project/node_modules/sugar-pkg/lib/entry.js"
+    },
+    {
+      "label": "#imports missing throws ERR_PACKAGE_IMPORT_NOT_DEFINED",
+      "specifier": "#nope",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": false,
+      "errorCode": "ERR_PACKAGE_IMPORT_NOT_DEFINED"
+    },
+    {
+      "label": "root resolves shared@1",
+      "specifier": "shared",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/node_modules/shared/v1.js"
+    },
+    {
+      "label": "nested outer resolves shared@2",
+      "specifier": "shared",
+      "parent": "/node_modules/outer/index.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/node_modules/outer/node_modules/shared/v2.js"
+    },
+    {
+      "label": "nested outer walks up to root-only",
+      "specifier": "root-only",
+      "parent": "/node_modules/outer/index.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/node_modules/root-only/index.js"
+    },
+    {
+      "label": "symlinked package resolves to realpath",
+      "specifier": "linked-pkg",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": true,
+      "id": "/project/packages/linked-pkg/real.js"
+    },
+    {
+      "label": "missing bare package (require)",
+      "specifier": "does-not-exist",
+      "parent": "/src/cjs-dir/caller.js",
+      "mode": "require",
+      "ok": false,
+      "errorCode": "MODULE_NOT_FOUND"
+    },
+    {
+      "label": "missing bare package (import)",
+      "specifier": "does-not-exist",
+      "parent": "/src/index.mjs",
+      "mode": "import",
+      "ok": false,
+      "errorCode": "ERR_MODULE_NOT_FOUND"
+    }
+  ]
+}

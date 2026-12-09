@@ -21,6 +21,11 @@ import { utf8Decode, utf8Encode } from '../shared/encoding';
 import { novaError } from '../shared/errors';
 import type { WorkerConfig, WorkerToKernel } from '../shared/protocol';
 
+// Captured before guest globals exist: the guest `setTimeout` is tracked by `EventLoopTracker`,
+// and stdio flush timers must not keep the process alive or be cleared on exit.
+const nativeSetTimeout = globalThis.setTimeout.bind(globalThis);
+const nativeClearTimeout = globalThis.clearTimeout.bind(globalThis);
+
 /** Internal control-flow signal thrown by `process.exit(code)` (08 §10). */
 export class WorkerExitSignal {
   constructor(readonly code: number) {}
@@ -76,7 +81,7 @@ export class StdioBatcher {
     if (s.bytes >= STDIO_BATCH_BYTES) {
       this.flush(kind);
     } else if (s.timer === null) {
-      s.timer = setTimeout(() => this.flush(kind), STDIO_FLUSH_MS);
+      s.timer = nativeSetTimeout(() => this.flush(kind), STDIO_FLUSH_MS);
     }
   }
 
@@ -84,7 +89,7 @@ export class StdioBatcher {
   flush(kind: StreamKind): void {
     const s = this.streams[kind];
     if (s.timer !== null) {
-      clearTimeout(s.timer);
+      nativeClearTimeout(s.timer);
       s.timer = null;
     }
     if (s.bytes === 0 || this.pid <= 0) {
@@ -184,18 +189,43 @@ export class WorkerWritableStdio extends TinyEmitter {
   }
 }
 
-/** Minimal `process.stdin` stream surface before Phase 6 S6.1. */
+/**
+ * Minimal `process.stdin` stream surface before Phase 6 S6.1. Input that arrives before a `data`
+ * listener exists is buffered and delivered (then `end`) once one is attached, like Node.
+ */
 export class WorkerReadableStdin extends TinyEmitter {
   isTTY = false;
+  /** EOF received from the kernel. */
   ended = false;
+  private readonly pending: Uint8Array[] = [];
+  private endPending = false;
 
-  /** Pushes an inbound kernel `stdin` frame to listeners. */
+  /** Pushes an inbound kernel `stdin` frame to listeners (or buffers it). */
   pushFrame(data?: Uint8Array, eof?: boolean): void {
-    if (data && data.byteLength > 0) this.emit('data', data);
+    const flowing = this.listenerCount('data') > 0;
+    if (data && data.byteLength > 0) {
+      if (flowing) this.emit('data', data);
+      else this.pending.push(data);
+    }
     if (eof && !this.ended) {
       this.ended = true;
-      this.emit('end');
+      if (flowing || this.pending.length === 0) this.emit('end');
+      else this.endPending = true;
     }
+  }
+
+  override on(event: string, fn: Listener): this {
+    super.on(event, fn);
+    if (event === 'data' && (this.pending.length > 0 || this.endPending)) {
+      nativeSetTimeout(() => {
+        while (this.pending.length > 0 && this.listenerCount('data') > 0) this.emit('data', this.pending.shift()!);
+        if (this.endPending && this.pending.length === 0) {
+          this.endPending = false;
+          this.emit('end');
+        }
+      }, 0);
+    }
+    return this;
   }
 }
 
@@ -310,6 +340,11 @@ export const BufferPlaceholder = {
   },
 };
 
+/** Lets the script engine keep the event loop alive while a guest `fetch` is pending (09 §6). */
+export interface FetchHook {
+  track?: (pending: Promise<Response>) => Promise<Response>;
+}
+
 /**
  * Installs Phase 4 worker globals (`console`, hidden `importScripts`, `process`, `Buffer`,
  * `setImmediate`, and egress-checked `fetch`, 08 §9, P4.T1.3).
@@ -320,6 +355,7 @@ export function setupWorkerGlobals(
   batcher: StdioBatcher,
   proc: WorkerProcessPlaceholder,
   rawFetch: typeof fetch | undefined,
+  fetchHook: FetchHook = {},
 ): void {
   // Hide `importScripts` from guest code (08 §9, 10 §8).
   try {
@@ -371,7 +407,8 @@ export function setupWorkerGlobals(
       if (parsed && blockedOrigin && parsed.origin === blockedOrigin && !allow.has(parsed.href) && !allow.has(parsed.origin)) {
         throw novaError('ERR_EGRESS_BLOCKED', { url: parsed.href });
       }
-      return rawFetch(input, { ...init, credentials: 'omit' });
+      const pending = rawFetch(input, { ...init, credentials: 'omit' });
+      return fetchHook.track ? fetchHook.track(pending) : pending;
     };
     try {
       Object.defineProperty(scope, 'fetch', { value: egressFetch, writable: false, configurable: false });

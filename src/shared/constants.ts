@@ -123,3 +123,13 @@ export const EXTRACT_BATCH_FILES = 500;
 
 // ── Logging (FR-14) ────────────────────────────────────────────────────────────────────────
 export const CRASH_REPORT_LOG_LINES = 200;
+
+// ── Script engine (09) ─────────────────────────────────────────────────────────────────────
+/** Bump to invalidate every cached transform (09 §4.6, S5.5 AC3). */
+export const TRANSFORMER_VERSION = 1;
+/** In-worker transform cache size (tier 1, 09 §4.6). */
+export const TRANSFORM_CACHE_ENTRIES = 2000;
+/** IndexedDB transform cache budget (tier 2, 09 §4.6). */
+export const TRANSFORM_IDB_BYTES = 100 * MiB;
+/** IndexedDB database holding the shared transform cache (05 §4.4). */
+export const TRANSFORM_IDB_NAME = 'nn-transform';

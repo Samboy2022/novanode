@@ -6,6 +6,9 @@
  * - `exec` → configures `process`, attaches degraded snapshot / lazy FS port, runs target.
  * - Other messages (`stdin`, `signal`, `resize`, `vfs-sync`, `vfs-remap`, …) route via `dispatch`.
  */
+import { IdbTransformStore, TransformCache } from '../engine/transform-cache';
+import { runNode } from '../engine/node-runtime';
+import type { ScriptEngine } from '../engine/script-engine';
 import { NN_BUILD } from '../shared/build-info';
 import { NODE_EXEC_PATH } from '../shared/constants';
 import { utf8Decode, utf8Encode } from '../shared/encoding';
@@ -24,6 +27,7 @@ import {
   WorkerExitSignal,
   WorkerProcessPlaceholder,
   setupWorkerGlobals,
+  type FetchHook,
 } from './worker-stdio';
 import { WorkerVFS } from './worker-vfs';
 
@@ -45,6 +49,14 @@ export const SIGNAL_EXIT_CODES: Readonly<Record<MessageSignal, number | null>> =
 };
 
 let nextLocalWorkerSeq = 1;
+
+// Native timers, captured before the script engine installs Node's tracked timers on the global.
+const nativeSetTimeout = globalThis.setTimeout.bind(globalThis);
+const nativeClearTimeout = globalThis.clearTimeout.bind(globalThis);
+const NATIVE_TIMERS = {
+  setTimeout: (fn: () => void, ms?: number): unknown => nativeSetTimeout(fn, ms),
+  clearTimeout: (id: unknown): void => nativeClearTimeout(id as ReturnType<typeof setTimeout>),
+};
 
 /** What a builtin target receives (the kernel, its arguments and the raw worker scope). */
 export interface BuiltinTargetContext {
@@ -98,6 +110,9 @@ export class WorkerKernel {
   readonly recentModules: string[] = [];
 
   private readonly targets: Readonly<Record<string, BuiltinTarget>>;
+  private readonly fetchHook: FetchHook = {};
+  /** Script engine of the running `node` process (Phase 5). */
+  engine: ScriptEngine | undefined;
 
   constructor(scope: WorkerGlobalScopeLike, opts: WorkerKernelOptions = {}) {
     this.workerId = `w-${nextLocalWorkerSeq++}-${Math.random().toString(36).slice(2, 8)}`;
@@ -149,7 +164,7 @@ export class WorkerKernel {
   private handleInit(msg: Extract<KernelToWorker, { type: 'init' }>): void {
     this.config = msg.config;
     this.syncSab = msg.syncSab;
-    setupWorkerGlobals(this.scope, msg.config, this.batcher, this.proc, this.rawFetch);
+    setupWorkerGlobals(this.scope, msg.config, this.batcher, this.proc, this.rawFetch, this.fetchHook);
     this.attachVfsOnInit(msg);
     this.preloadP0();
     this.initialized = true;
@@ -237,8 +252,13 @@ export class WorkerKernel {
         await target({ kernel: this, args: msg.args, scope: this.scope });
         return;
       }
-      // Phase 5 (ScriptEngine) and Phase 9 (ShellInterpreter / npm CLI) wire in here.
-      this.batcher.write('stderr', `novanode: ${msg.command.kind} execution ('${msg.command.entry}') requires Phase 5 ScriptEngine\n`);
+      const { kind, entry } = msg.command;
+      if (kind === 'node' || (kind === 'bin' && entry !== 'npm' && entry !== 'npx')) {
+        await this.runNodeTarget(entry === 'node' ? msg.args : [entry, ...msg.args], msg.persistent);
+        return;
+      }
+      // Phase 9 (ShellInterpreter / npm CLI) wires in here.
+      this.batcher.write('stderr', `novanode: ${kind} execution ('${entry}') is not available yet\n`);
       this.finishProcess(1);
     } catch (err) {
       if (err instanceof WorkerExitSignal) return;
@@ -246,7 +266,38 @@ export class WorkerKernel {
     }
   }
 
+  /** Runs `node <args>` through the script engine (09, P5.T7). */
+  private async runNodeTarget(args: string[], persistent: boolean): Promise<void> {
+    const vfs = this.vfs;
+    if (!vfs) {
+      this.batcher.write('stderr', 'novanode: no filesystem attached to this process\n');
+      this.finishProcess(1);
+      return;
+    }
+    await runNode(
+      {
+        scope: this.scope,
+        proc: this.proc,
+        fs: vfs,
+        stdout: (t) => this.batcher.write('stdout', t),
+        stderr: (t) => this.batcher.write('stderr', t),
+        finish: (code) => this.finishProcess(code),
+        isExitSignal: (err) => err instanceof WorkerExitSignal,
+        nativeTimers: NATIVE_TIMERS,
+        fetchHook: this.fetchHook,
+        persistent,
+        cache: new TransformCache(typeof indexedDB === 'undefined' ? {} : { store: new IdbTransformStore() }),
+        onEngine: (engine) => {
+          this.engine = engine;
+        },
+      },
+      args,
+    );
+  }
+
   private dispatch(msg: Exclude<KernelToWorker, { type: 'init' | 'exec' }>): void {
+    if (msg.type === 'vfs-sync') this.engine?.resolver.invalidate(msg.paths);
+    else if (msg.type === 'vfs-invalidate') this.engine?.resolver.invalidate(msg.prefix);
     if (this.vfs?.onKernelMessage(msg)) return;
     switch (msg.type) {
       case 'stdin':
@@ -300,7 +351,7 @@ export class WorkerKernel {
         type: 'crash',
         pid: this.pid,
         error: errorToJSON(err),
-        recentModules: [...this.recentModules],
+        recentModules: [...(this.engine?.recentModules ?? this.recentModules)],
       });
     }
   }
