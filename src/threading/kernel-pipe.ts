@@ -89,6 +89,78 @@ export interface ProcessStdioController {
   pushStdout(chunk: Uint8Array): void;
   pushStderr(chunk: Uint8Array): void;
   finish(exitCode: number): void;
+  /** Bytes dropped from each unread stream (review fix #3). */
+  droppedBytes(): { stdout: number; stderr: number; output: number };
+}
+
+/**
+ * Most unread bytes kept per output stream. A stream nobody reads (e.g. `stderr` when the caller
+ * only reads `output`) keeps the newest bytes up to this cap and drops older ones, so a
+ * long-running process cannot grow kernel memory without limit (review fix #3).
+ */
+export const UNREAD_OUTPUT_CAP_BYTES = 1024 * 1024;
+
+/** A pull-based output stream with a bounded queue of unread chunks. */
+class BoundedOutput {
+  readonly stream: ReadableStream<Uint8Array>;
+  /** Bytes dropped because they were never read in time (diagnostics). */
+  dropped = 0;
+  private readonly queue: Uint8Array[] = [];
+  private bytes = 0;
+  private closed = false;
+  private cancelled = false;
+  private waiter: (() => void) | null = null;
+
+  constructor(private readonly cap: number) {
+    this.stream = new ReadableStream<Uint8Array>(
+      {
+        pull: async (c) => {
+          while (this.queue.length === 0 && !this.closed && !this.cancelled) {
+            await new Promise<void>((resolve) => {
+              this.waiter = resolve;
+            });
+          }
+          const next = this.queue.shift();
+          if (next) {
+            this.bytes -= next.byteLength;
+            c.enqueue(next);
+          } else if (!this.cancelled) {
+            c.close();
+          }
+        },
+        cancel: () => {
+          this.cancelled = true;
+          this.queue.length = 0;
+          this.bytes = 0;
+          this.wake();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+  }
+
+  private wake(): void {
+    const w = this.waiter;
+    this.waiter = null;
+    w?.();
+  }
+
+  push(chunk: Uint8Array): void {
+    if (this.closed || this.cancelled) return;
+    this.queue.push(chunk);
+    this.bytes += chunk.byteLength;
+    while (this.bytes > this.cap && this.queue.length > 1) {
+      const old = this.queue.shift()!;
+      this.bytes -= old.byteLength;
+      this.dropped += old.byteLength;
+    }
+    this.wake();
+  }
+
+  close(): void {
+    this.closed = true;
+    this.wake();
+  }
 }
 
 /** Builds the four Web Streams and exit promise for one spawned process. */
@@ -98,43 +170,17 @@ export function createProcessStdio(opts: {
   onStdinEof: () => void;
   onKill: (signal?: ProcessSignal, killOpts?: KillOptions) => boolean;
   onResize: (cols: number, rows: number) => void;
+  /** Unread-bytes cap per output stream (default {@link UNREAD_OUTPUT_CAP_BYTES}). */
+  unreadCapBytes?: number;
 }): ProcessStdioController {
-  let stdoutCtrl: ReadableStreamDefaultController<Uint8Array> | null = null;
-  let stderrCtrl: ReadableStreamDefaultController<Uint8Array> | null = null;
-  let outputCtrl: ReadableStreamDefaultController<Uint8Array> | null = null;
-  let stdoutOpen = true;
-  let stderrOpen = true;
-  let outputOpen = true;
+  const cap = opts.unreadCapBytes ?? UNREAD_OUTPUT_CAP_BYTES;
+  const out = new BoundedOutput(cap);
+  const err = new BoundedOutput(cap);
+  const merged = new BoundedOutput(cap);
   let finished = false;
-
-  const stdout = new ReadableStream<Uint8Array>({
-    start(c) {
-      stdoutCtrl = c;
-    },
-    cancel() {
-      stdoutOpen = false;
-    },
-  });
-
-  const stderr = new ReadableStream<Uint8Array>({
-    start(c) {
-      stderrCtrl = c;
-    },
-    cancel() {
-      stderrOpen = false;
-    },
-  });
-
-  const output = attachOutputHelpers(
-    new ReadableStream<Uint8Array>({
-      start(c) {
-        outputCtrl = c;
-      },
-      cancel() {
-        outputOpen = false;
-      },
-    }),
-  );
+  const stdout = out.stream;
+  const stderr = err.stream;
+  const output = attachOutputHelpers(merged.stream);
 
   const stdin = new WritableStream<Uint8Array>(
     {
@@ -172,42 +218,24 @@ export function createProcessStdio(opts: {
     handle,
     pushStdout(chunk: Uint8Array) {
       if (finished || chunk.byteLength === 0) return;
-      if (stdoutOpen) stdoutCtrl?.enqueue(chunk);
-      if (outputOpen) outputCtrl?.enqueue(chunk);
+      out.push(chunk);
+      merged.push(chunk.slice()); // separate copy: readers of one stream cannot alter the other
     },
     pushStderr(chunk: Uint8Array) {
       if (finished || chunk.byteLength === 0) return;
-      if (stderrOpen) stderrCtrl?.enqueue(chunk);
-      if (outputOpen) outputCtrl?.enqueue(chunk);
+      err.push(chunk);
+      merged.push(chunk.slice());
     },
     finish(exitCode: number) {
       if (finished) return;
       finished = true;
-      if (stdoutOpen) {
-        stdoutOpen = false;
-        try {
-          stdoutCtrl?.close();
-        } catch {
-          // Ignore if already closed.
-        }
-      }
-      if (stderrOpen) {
-        stderrOpen = false;
-        try {
-          stderrCtrl?.close();
-        } catch {
-          // Ignore.
-        }
-      }
-      if (outputOpen) {
-        outputOpen = false;
-        try {
-          outputCtrl?.close();
-        } catch {
-          // Ignore.
-        }
-      }
+      out.close();
+      err.close();
+      merged.close();
       resolveExit(exitCode);
+    },
+    droppedBytes() {
+      return { stdout: out.dropped, stderr: err.dropped, output: merged.dropped };
     },
   };
 }

@@ -69,6 +69,17 @@ export const COMPACT_WASTE_BYTES = 16 * MiB;
 export const COMPACT_TOMBSTONE_RATIO = 0.25;
 /** Kernel work slice before yielding (05 §10). */
 export const KERNEL_SLICE_MS = 8;
+/** Compaction never runs for fewer tombstones than this (avoids thrashing tiny volumes). */
+export const MIN_COMPACT_TOMBSTONES = 256;
+/** How long the old buffer stays mirrored after `vfs-remap` if not every worker acknowledged. */
+export const REMAP_RELEASE_MS = 2000;
+/** Eviction runs when live data would exceed this share of DATA, and evicts down to the target. */
+export const EVICT_HIGH_RATIO = 0.9;
+export const EVICT_TARGET_RATIO = 0.75;
+/** Compaction slices stop after this long, leaving headroom under the 8 ms kernel budget. */
+export const COMPACT_SLICE_TARGET_MS = KERNEL_SLICE_MS / 2;
+/** Paths still dirty at the end of compaction that may be replayed inside the swap task. */
+export const MAX_SWAP_REPLAY = 256;
 
 // ── SyncChannel (07 §4) ────────────────────────────────────────────────────────────────────
 export const SLOT_COUNT = 64;

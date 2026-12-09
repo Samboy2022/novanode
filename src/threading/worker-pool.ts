@@ -29,7 +29,11 @@ export interface WorkerLike {
 /** Payload sent in `init` to every worker during warm-up (08 §2, §8.1). */
 export interface WorkerInitPayload {
   config: WorkerConfig;
-  vfsSab?: SharedArrayBuffer;
+  /**
+   * SharedVFS buffer, or a getter for it. Pass the getter (`() => controller.sab`) in full mode:
+   * compaction replaces the buffer, and every new worker must start on the current one.
+   */
+  vfsSab?: SharedArrayBuffer | (() => SharedArrayBuffer);
   syncSab?: SharedArrayBuffer;
 }
 
@@ -64,6 +68,12 @@ export interface WorkerPoolOptions {
 }
 
 interface IdleEntry {
+  pooled: PooledWorker;
+  /** Negative id under which the worker is registered with the bridge while not running a process. */
+  poolBridgeId: number;
+}
+
+interface Initialised {
   pooled: PooledWorker;
   poolBridgeId: number;
 }
@@ -151,8 +161,9 @@ export class WorkerPool {
     }
     this.log.info('pool-miss', { warming: this.warming.size, underPressure: this.underPressure });
     const cold = await this.createAndInitWorker();
+    this.bridge?.removeWorker(cold.poolBridgeId);
     this.refill();
-    return cold;
+    return cold.pooled;
   }
 
   /**
@@ -213,12 +224,12 @@ export class WorkerPool {
   }
 
   private spawnToPool(): Promise<void> {
-    const task = this.createAndInitWorker().then((pooled) => {
+    const task = this.createAndInitWorker().then(({ pooled, poolBridgeId }) => {
       if (this.disposed || this.underPressure || this.warm.length >= this.size) {
+        this.bridge?.removeWorker(poolBridgeId);
         pooled.worker.terminate();
         return;
       }
-      const poolBridgeId = this.nextPoolBridgeId--;
       const entry: IdleEntry = { pooled, poolBridgeId };
       this.attachIdleWorker(entry);
       this.warm.push(entry);
@@ -230,11 +241,24 @@ export class WorkerPool {
   }
 
   private attachIdleWorker(entry: IdleEntry): void {
-    this.bridge?.addWorker(entry.poolBridgeId, entry.pooled.worker);
     entry.pooled.worker.onmessage = (e: MessageEvent) => {
       if (isWorkerToKernel(e.data) && e.data.type === 'vfs-remap-ack') {
         this.bridge?.ackRemap(e.data.generation);
       }
+    };
+    // A warm worker that dies while idle must never be handed out (review fix #7).
+    entry.pooled.worker.onerror = (e: ErrorEvent) => {
+      e.preventDefault?.();
+      const at = this.warm.indexOf(entry);
+      if (at >= 0) this.warm.splice(at, 1);
+      this.detachIdleWorker(entry);
+      try {
+        entry.pooled.worker.terminate();
+      } catch {
+        // Ignore.
+      }
+      this.log.warn('idle worker crashed; replacing it', { workerId: entry.pooled.workerId, error: e.message });
+      this.refill();
     };
   }
 
@@ -244,18 +268,27 @@ export class WorkerPool {
     entry.pooled.worker.onerror = null;
   }
 
-  private createAndInitWorker(): Promise<PooledWorker> {
+  private createAndInitWorker(): Promise<Initialised> {
     const worker = this.createWorkerFn();
+    // Registered for vfs-sync / vfs-remap from the start, so a compaction during warm-up is not missed.
+    const poolBridgeId = this.nextPoolBridgeId--;
+    this.bridge?.addWorker(poolBridgeId, worker);
     const canShare = this.init.config.mode === 'full' && typeof SharedArrayBuffer !== 'undefined';
     const control = canShare ? new ProcessControl() : null;
     const controlView = control ? control.view : new Int32Array(PROCESS_CONTROL_BYTES / 4);
 
-    return new Promise<PooledWorker>((resolve, reject) => {
+    return new Promise<Initialised>((resolve, reject) => {
       let settled = false;
+      const fail = (err: unknown) => {
+        this.bridge?.removeWorker(poolBridgeId);
+        worker.terminate();
+        reject(err);
+      };
       const timer = setTimeout(() => {
         if (settled) return;
         settled = true;
         worker.terminate();
+        this.bridge?.removeWorker(poolBridgeId);
         reject(novaError('ERR_INTERNAL', { detail: `Worker failed to post ready within ${this.readyTimeoutMs} ms` }));
       }, this.readyTimeoutMs);
 
@@ -264,12 +297,15 @@ export class WorkerPool {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        worker.terminate();
-        reject(novaError('ERR_WORKER_CRASHED', { pid: 0, reason: e.message || 'worker error during init' }));
+        fail(novaError('ERR_WORKER_CRASHED', { pid: 0, reason: e.message || 'worker error during init' }));
       };
 
       worker.onmessage = (e: MessageEvent) => {
         if (settled) return;
+        if (isWorkerToKernel(e.data) && e.data.type === 'vfs-remap-ack') {
+          this.bridge?.ackRemap(e.data.generation);
+          return;
+        }
         if (!isWorkerToKernel(e.data) || e.data.type !== 'ready') {
           this.log.warn('protocol-violation: unexpected message during worker init');
           return;
@@ -277,8 +313,7 @@ export class WorkerPool {
         settled = true;
         clearTimeout(timer);
         if (e.data.build !== this.init.config.build) {
-          worker.terminate();
-          reject(
+          fail(
             novaError('ERR_ARTIFACT_MISMATCH', {
               sdk: this.init.config.build,
               artifact: '__worker__.js',
@@ -289,14 +324,15 @@ export class WorkerPool {
         }
         worker.onmessage = null;
         worker.onerror = null;
-        resolve({ worker, workerId: e.data.workerId, control, controlView });
+        resolve({ pooled: { worker, workerId: e.data.workerId, control, controlView }, poolBridgeId });
       };
 
       const initMsg: Extract<KernelToWorker, { type: 'init' }> = {
         type: 'init',
         config: this.init.config,
       };
-      if (this.init.vfsSab) initMsg.vfsSab = this.init.vfsSab;
+      const vfsSab = typeof this.init.vfsSab === 'function' ? this.init.vfsSab() : this.init.vfsSab;
+      if (vfsSab) initMsg.vfsSab = vfsSab;
       if (this.init.syncSab) initMsg.syncSab = this.init.syncSab;
       if (control) initMsg.controlSab = control.sab;
       worker.postMessage(initMsg);

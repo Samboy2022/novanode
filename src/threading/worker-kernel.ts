@@ -46,6 +46,28 @@ export const SIGNAL_EXIT_CODES: Readonly<Record<MessageSignal, number | null>> =
 
 let nextLocalWorkerSeq = 1;
 
+/** What a builtin target receives (the kernel, its arguments and the raw worker scope). */
+export interface BuiltinTargetContext {
+  kernel: WorkerKernel;
+  args: string[];
+  scope: WorkerGlobalScopeLike & Record<string, unknown>;
+}
+
+/**
+ * An in-worker builtin command (`ExecTarget.kind === 'builtin'`). Production registers none yet
+ * (shell builtins arrive in Phase 9); tests inject their `__test-*` targets here, so test code never
+ * ships in `__worker__.js`.
+ */
+export type BuiltinTarget = (ctx: BuiltinTargetContext) => Promise<void>;
+
+/** Options for {@link WorkerKernel}. */
+export interface WorkerKernelOptions {
+  /** Build hash reported in `ready` (default: this bundle's `NN_BUILD`). */
+  build?: string;
+  /** Builtin commands this worker can run. */
+  targets?: Readonly<Record<string, BuiltinTarget>>;
+}
+
 /**
  * One Process Worker's kernel bootstrap and protocol router (08 §9).
  */
@@ -54,6 +76,10 @@ export class WorkerKernel {
   private readonly build: string;
   private readonly scope: WorkerGlobalScopeLike & Record<string, unknown>;
   private readonly rawPost: (msg: unknown, transfer?: Transferable[]) => void;
+  /** True once this process posted `exit` or `crash`. */
+  get hasExited(): boolean {
+    return this.exited;
+  }
   private readonly rawFetch: typeof fetch | undefined;
   readonly batcher: StdioBatcher;
   readonly proc: WorkerProcessPlaceholder;
@@ -71,9 +97,12 @@ export class WorkerKernel {
   private exited = false;
   readonly recentModules: string[] = [];
 
-  constructor(scope: WorkerGlobalScopeLike, buildOverride: string = NN_BUILD) {
+  private readonly targets: Readonly<Record<string, BuiltinTarget>>;
+
+  constructor(scope: WorkerGlobalScopeLike, opts: WorkerKernelOptions = {}) {
     this.workerId = `w-${nextLocalWorkerSeq++}-${Math.random().toString(36).slice(2, 8)}`;
-    this.build = buildOverride;
+    this.build = opts.build ?? NN_BUILD;
+    this.targets = opts.targets ?? {};
     this.scope = scope as WorkerGlobalScopeLike & Record<string, unknown>;
     this.rawPost = scope.postMessage.bind(scope);
     this.rawFetch = typeof scope.fetch === 'function' ? scope.fetch.bind(scope) : undefined;
@@ -203,8 +232,9 @@ export class WorkerKernel {
     this.post({ type: 'started', pid: msg.pid });
 
     try {
-      if (msg.command.kind === 'builtin' && msg.command.entry.startsWith('__test-')) {
-        await this.runTestTarget(msg.command.entry, msg.args);
+      const target = msg.command.kind === 'builtin' && Object.hasOwn(this.targets, msg.command.entry) ? this.targets[msg.command.entry] : undefined;
+      if (target) {
+        await target({ kernel: this, args: msg.args, scope: this.scope });
         return;
       }
       // Phase 5 (ScriptEngine) and Phase 9 (ShellInterpreter / npm CLI) wire in here.
@@ -238,6 +268,9 @@ export class WorkerKernel {
 
   private handleSignal(sig: MessageSignal): void {
     if (this.exited || this.pid <= 0) return;
+    // The kernel raised the interrupt flag together with this message. If no blocking call
+    // consumed it, clear it now so a handled SIGINT cannot abort the next sync call (review fix #4).
+    if (sig === 'SIGINT') this.control?.takeInterrupt();
     if (this.proc.listenerCount(sig) > 0) {
       this.proc.emit(sig);
       return;
@@ -271,139 +304,9 @@ export class WorkerKernel {
       });
     }
   }
-
-  /**
-   * Minimal built-in `__test-*` targets used by Phase 4 process tests before `ScriptEngine` lands
-   * in Phase 5 (`BUILD-PLAN.md` Phase 4 Note).
-   */
-  private async runTestTarget(entry: string, args: string[]): Promise<void> {
-    switch (entry) {
-      case '__test-echo': {
-        let code = 0;
-        let words = args;
-        if (args[0]?.startsWith('--exit=')) {
-          code = Number(args[0].slice('--exit='.length)) || 0;
-          words = args.slice(1);
-        }
-        if (words.length > 0 || code === 0) this.batcher.write('stdout', `${words.join(' ')}\n`);
-        this.finishProcess(code);
-        return;
-      }
-      case '__test-env': {
-        const info = {
-          pid: this.proc.pid,
-          ppid: this.proc.ppid,
-          cwd: this.proc.cwd(),
-          env: this.proc.env,
-          argv: this.proc.argv,
-          isTTY: this.proc.stdout.isTTY,
-          cols: this.proc.stdout.columns,
-          rows: this.proc.stdout.rows,
-          hasImportScripts: typeof this.scope.importScripts !== 'undefined',
-        };
-        this.batcher.write('stdout', `${JSON.stringify(info)}\n`);
-        this.finishProcess(0);
-        return;
-      }
-      case '__test-burst': {
-        const count = Number(args[0] ?? 50);
-        const size = Number(args[1] ?? 16);
-        const chunk = new Uint8Array(size).fill(65); // 'A'
-        for (let i = 0; i < count; i++) this.batcher.write('stdout', chunk);
-        if (args[2] === 'hold') {
-          await new Promise((r) => setTimeout(r, Number(args[3] ?? 20)));
-        }
-        this.finishProcess(0);
-        return;
-      }
-      case '__test-cat': {
-        await new Promise<void>((resolve) => {
-          this.proc.stdin.on('data', (chunk) => this.batcher.write('stdout', chunk as Uint8Array));
-          this.proc.stdin.once('end', () => resolve());
-        });
-        this.finishProcess(0);
-        return;
-      }
-      case '__test-sleep': {
-        const ms = Number(args[0] ?? 10_000);
-        await new Promise<void>((resolve) => setTimeout(resolve, ms));
-        this.finishProcess(0);
-        return;
-      }
-      case '__test-signal': {
-        const mode = args[0] ?? 'none';
-        const sig = (args[1] ?? 'SIGINT') as MessageSignal;
-        this.proc.stdout.on('resize', () => {
-          this.batcher.write('stdout', `resize:${this.proc.stdout.columns}x${this.proc.stdout.rows}\n`);
-          this.batcher.flush('stdout');
-        });
-        if (mode === 'handle') {
-          this.proc.on(sig, () => {
-            this.batcher.write('stdout', `handled:${sig}\n`);
-            this.batcher.flush('stdout');
-            if (args[2] === 'exit') this.finishProcess(0);
-          });
-        }
-        this.batcher.write('stdout', 'ready\n');
-        this.batcher.flush('stdout');
-        await new Promise<void>((resolve) => {
-          this.proc.stdin.once('end', () => resolve());
-        });
-        this.finishProcess(0);
-        return;
-      }
-      case '__test-loop': {
-        this.batcher.write('stdout', 'looping\n');
-        this.batcher.flush('stdout');
-        for (;;) {
-          // Intentional infinite busy loop for S4.3 AC3 SIGINT → 3 s SIGKILL escalation test.
-          if (this.exited) break;
-        }
-        return;
-      }
-      case '__test-sync': {
-        this.batcher.write('stdout', 'blocking\n');
-        this.batcher.flush('stdout');
-        try {
-          if (!this.syncClient) throw new Error('no SyncChannelClient');
-          this.syncClient.call({ kind: 'spawn-sync', command: args[0] ?? 'sleep', args: args.slice(1), opts: {} });
-          this.finishProcess(0);
-        } catch (e) {
-          const code = (e as { code?: string }).code ?? 'UNKNOWN';
-          this.batcher.write('stdout', `interrupted:${code}\n`);
-          this.finishProcess(130, 'SIGINT');
-        }
-        return;
-      }
-      case '__test-crash': {
-        const logCount = Number(args[1] ?? 10);
-        const mod = args[2] ?? '/project/crash-target.js';
-        this.recentModules.push('/project/entry.js', mod);
-        for (let i = 0; i < logCount; i++) {
-          this.post({ type: 'log', pid: this.pid, level: 'info', msg: `worker-log-${i}` });
-        }
-        if (args[0] === 'onerror') {
-          setTimeout(() => {
-            throw new Error(`uncaught worker crash in ${mod}`);
-          }, 0);
-          await new Promise(() => {}); // wait for uncaught ErrorEvent
-        }
-        throw new Error(`fatal crash in ${mod}`);
-      }
-      case '__test-spoof': {
-        const fakePid = Number(args[0] ?? 9999);
-        this.rawPost({ type: 'stdout', pid: fakePid, data: new Uint8Array([120]) });
-        await new Promise((r) => setTimeout(r, 5_000));
-        this.finishProcess(0);
-        return;
-      }
-      default:
-        this.finishProcess(127);
-    }
-  }
 }
 
 /** Installs a {@link WorkerKernel} on the current dedicated worker global scope. */
-export function installWorkerKernel(scope: WorkerGlobalScopeLike): WorkerKernel {
-  return new WorkerKernel(scope);
+export function installWorkerKernel(scope: WorkerGlobalScopeLike, opts: WorkerKernelOptions = {}): WorkerKernel {
+  return new WorkerKernel(scope, opts);
 }

@@ -88,6 +88,11 @@ export interface ResolveCommandOptions {
   env: Readonly<Record<string, string>>;
   /** True only when `ShellInterpreter` is resolving a simple command (08 §3). */
   isShellCaller?: boolean;
+  /**
+   * Builtin commands registered with the runtime and implemented in the worker (resolved for any
+   * caller, before path lookup). Empty in production today; tests register their `__test-*` targets.
+   */
+  builtinCommands?: ReadonlySet<string>;
 }
 
 function inspectExecutableFile(volume: MemoryVolume, candidatePath: string, fromPathSearch: boolean): ExecTarget | null {
@@ -131,8 +136,8 @@ export function resolveCommand(
 ): ExecTarget | null {
   if (!command) return null;
 
-  // Internal Phase 4 test targets (`BUILD-PLAN.md` Phase 4 Note).
-  if (command.startsWith('__test-')) {
+  // Registered worker builtins (tests inject `__test-*` here; nothing is hard-coded).
+  if (opts.builtinCommands?.has(command)) {
     return { kind: 'builtin', entry: command };
   }
 

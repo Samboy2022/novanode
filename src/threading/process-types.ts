@@ -7,6 +7,7 @@ import type { CrashReport, Logger } from '../shared/logger';
 import type { NovaErrorJSON, TerminalSize } from '../shared/protocol';
 import type { MemoryVolume } from '../vfs/memory-volume';
 import type { LazyFsServer } from './lazy-fs';
+import type { ProcessControl } from './process-control';
 import type { SharedVFSController } from './shared-vfs';
 import type { SyncChannelController } from './sync-channel';
 import type { VfsBridge } from './vfs-bridge';
@@ -89,6 +90,8 @@ export interface ProcessManagerOptions {
   env?: Record<string, string>;
   /** Maximum concurrent active processes (default 32, FR-4.9). */
   maxProcesses?: number;
+  /** Worker builtin commands to resolve (must match the worker's `WorkerKernelOptions.targets`). */
+  builtinCommands?: Iterable<string>;
   /** Hook invoked on process exit so `PortRegistry` can release owned ports (02 §7.3, P4.T2.8). */
   onReleasePorts?: (pid: number) => void;
 }
@@ -261,4 +264,28 @@ export function buildCrashReport(
     recentModules: [...recentModules],
     logs: rootLogger.entries(CRASH_REPORT_LOG_LINES),
   };
+}
+
+/** Queues stdin bytes for sync readers and posts them to the worker (08 §4). Ignored after EOF. */
+export function sendStdin(worker: WorkerLike, queue: ProcessStdinQueue, control: ProcessControl | null, chunk: Uint8Array): void {
+  if (queue.eof) return;
+  queue.push(chunk);
+  control?.signalStdin();
+  const wireCopy = chunk.slice();
+  try {
+    worker.postMessage({ type: 'stdin', data: wireCopy }, [wireCopy.buffer]);
+  } catch {
+    // The worker may already be terminating.
+  }
+}
+
+/** Marks stdin EOF once and tells the worker (Ctrl-D, 08 §4). */
+export function sendStdinEof(worker: WorkerLike, queue: ProcessStdinQueue, control: ProcessControl | null): void {
+  if (!queue.markEof()) return;
+  control?.signalStdin();
+  try {
+    worker.postMessage({ type: 'stdin', eof: true });
+  } catch {
+    // The worker may already be terminating.
+  }
 }

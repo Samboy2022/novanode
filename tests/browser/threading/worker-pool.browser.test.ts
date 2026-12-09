@@ -10,7 +10,7 @@ import { MemoryVolume } from '../../../src/vfs/memory-volume';
 
 const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 const createModuleWorker = () =>
-  new Worker(new URL('../../../src/threading/worker-entry.ts', import.meta.url), { type: 'module' });
+  new Worker(new URL('../../support/test-kernel.worker.ts', import.meta.url), { type: 'module' });
 
 function makeConfig(isolated: boolean): WorkerConfig {
   return {

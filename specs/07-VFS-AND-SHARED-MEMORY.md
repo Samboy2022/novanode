@@ -234,7 +234,7 @@ Implementation notes (S3.4):
   `PENDING → IDLE` with a CAS. Exactly one side wins, so a late reply can never land in a reused slot.
 - The free-list tag is the slot's generation (`FREE_HEAD = (GENERATIONS[slot] << 16) | slot`, 15-bit tag): every release
   bumps the generation, so a slot that returns to the head always carries a new tag (ABA-safe without a separate counter).
-- Timeouts throw `ETIMEDOUT` (syscall = call kind); an interrupt during `spawn-sync` throws `EINTR`; pool exhaustion throws
+- Timeouts throw `ETIMEDOUT` (syscall = call kind); an interrupt during `spawn-sync` or `stdin-read-sync` (only those) throws `EINTR`; pool exhaustion throws
   `EAGAIN`. Calls without a kernel handler yet answer `ERR_NOT_SUPPORTED`.
 
 ### 4.3 Typed client

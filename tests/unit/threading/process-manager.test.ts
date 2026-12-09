@@ -1,3 +1,4 @@
+import { TEST_TARGET_NAMES } from '../../support/test-targets';
 import { describe, expect, it } from 'vitest';
 import { ProcessHandle } from '../../../src/sdk/process-handle';
 import { NN_BUILD } from '../../../src/shared/build-info';
@@ -42,6 +43,7 @@ async function makeProcessManager(maxProcesses = 32) {
   await pool.ready;
   const releasedPorts: number[] = [];
   const pm = new ProcessManager({
+    builtinCommands: TEST_TARGET_NAMES,
     volume,
     pool,
     logger,

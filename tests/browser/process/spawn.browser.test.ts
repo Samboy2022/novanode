@@ -1,3 +1,4 @@
+import { TEST_TARGET_NAMES } from '../../support/test-targets';
 import { afterEach, describe, expect, inject, it } from 'vitest';
 import { ProcessHandle } from '../../../src/sdk/process-handle';
 import { NN_BUILD } from '../../../src/shared/build-info';
@@ -14,7 +15,7 @@ import { MemoryVolume } from '../../../src/vfs/memory-volume';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const createModuleWorker = () =>
-  new Worker(new URL('../../../src/threading/worker-entry.ts', import.meta.url), { type: 'module' });
+  new Worker(new URL('../../support/test-kernel.worker.ts', import.meta.url), { type: 'module' });
 
 function makeConfig(isolated: boolean): WorkerConfig {
   return {
@@ -57,6 +58,7 @@ describe('S4.2 ProcessManager spawn, stdio and exit', () => {
     });
     await pool.ready;
     const pm = new ProcessManager({
+    builtinCommands: TEST_TARGET_NAMES,
       volume,
       pool,
       logger,

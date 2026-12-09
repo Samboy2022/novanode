@@ -57,11 +57,19 @@ export class StdioBatcher {
     this.pid = pid;
   }
 
-  /** Queues bytes on `kind`, flushing immediately if accumulated size reaches 32 KiB. */
+  /**
+   * Queues bytes on `kind`, flushing immediately if accumulated size reaches 32 KiB.
+   * - Byte input is **copied**: the caller may reuse or change its buffer after `write` returns,
+   *   as with Node's synchronous TTY writes (review fix #5).
+   * - Writing to one stream first flushes pending bytes of the other, so the kernel receives
+   *   stdout/stderr frames in the order they were written (`console.log` then `console.error`).
+   */
   write(kind: StreamKind, input: Uint8Array | string): void {
     if (this.pid <= 0) return;
-    const data = typeof input === 'string' ? utf8Encode(input) : input;
+    const data = typeof input === 'string' ? utf8Encode(input) : input.slice();
     if (data.byteLength === 0) return;
+    const other: StreamKind = kind === 'stdout' ? 'stderr' : 'stdout';
+    if (this.streams[other].bytes > 0) this.flush(other);
     const s = this.streams[kind];
     s.chunks.push(data);
     s.bytes += data.byteLength;

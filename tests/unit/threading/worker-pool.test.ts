@@ -1,3 +1,4 @@
+import { TEST_TARGETS } from '../../support/test-targets';
 import { describe, expect, it } from 'vitest';
 import { NN_BUILD } from '../../../src/shared/build-info';
 import { Logger } from '../../../src/shared/logger';
@@ -28,7 +29,7 @@ export function createInProcessWorker(buildOverride?: string): { worker: WorkerL
       });
     },
   };
-  const kernel = new WorkerKernel(scope, buildOverride);
+  const kernel = new WorkerKernel(scope, { build: buildOverride, targets: TEST_TARGETS });
   const worker: WorkerLike = {
     onmessage: null,
     onerror: null,

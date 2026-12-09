@@ -29,6 +29,9 @@ class WorkerPool {
 - A worker is **single-use**: after its process exits it is terminated (no state leaks between processes).
 - Warm-up = load script + receive `init` + preload P0 polyfills + (full mode) attach SAB views. Measured target ≤ 300 ms per worker on mid-range Android.
 - If `acquire()` finds the pool empty, it creates a cold worker (logged as `pool-miss`).
+- `init.vfsSab` is read when each worker is initialised (pass a getter), and warming/idle workers are registered for
+  `vfs-sync`/`vfs-remap` from creation, so workers never start on a buffer that compaction retired. An idle worker that
+  errors is removed and replaced, never handed out.
 - On `memory-pressure` the pool shrinks to 0 warm workers until pressure clears.
 
 ## 3. Spawn sequence
@@ -51,7 +54,7 @@ sequenceDiagram
   PM-->>C: exit event
 ```
 
-`resolveCommand` order: shell builtins (only when the shell is the caller) → absolute/relative path with shebang (`#!/usr/bin/env node` ⇒ node) → `node`, `npm`, `npx`, `sh`/`bash` → `PATH` search for `.bin` shims → `ENOENT` (`command not found`, exit 127).
+`resolveCommand` order: builtins registered with the runtime (`ProcessManagerOptions.builtinCommands`, implemented by `WorkerKernelOptions.targets`; none in production yet, tests register `__test-*`) → shell builtins (only when the shell is the caller) → absolute/relative path with shebang (`#!/usr/bin/env node` ⇒ node) → `node`, `npm`, `npx`, `sh`/`bash` → `PATH` search for `.bin` shims → `ENOENT` (`command not found`, exit 127).
 
 ## 4. Stdio
 
@@ -65,6 +68,11 @@ sequenceDiagram
 
 Line discipline (cooked mode) lives in `TerminalBridge` on the main thread: echo, backspace, Ctrl-C → SIGINT to foreground group, Ctrl-D → EOF, Ctrl-Z → SIGTSTP (P1). In raw mode bytes go straight through.
 
+**Bounded output (kernel).** Each of a process handle's `stdout`, `stderr` and merged `output` streams keeps at most
+1 MiB of *unread* bytes (`UNREAD_OUTPUT_CAP_BYTES`); when a stream is not being read, older chunks are dropped (counted,
+logged at exit). A reader that keeps up never loses data. Worker-side batching copies written bytes and flushes the
+other stream before switching, so stdout/stderr frames arrive in write order.
+
 ## 5. Signals
 
 | Signal | Delivery | Default action |
@@ -74,6 +82,10 @@ Line discipline (cooked mode) lives in `TerminalBridge` on the main thread: echo
 | SIGKILL (9) | `worker.terminate()` immediately | exit 137, status `killed` |
 | SIGWINCH (28) | `resize {cols, rows}` | updates `process.stdout.columns/rows`, emits `'resize'` |
 | SIGHUP (1) | on terminal close | exit 129 if unhandled |
+
+**Interrupt flag:** SIGINT raises `interruptFlag`; only `spawn-sync` and `stdin-read-sync` calls are abandoned with
+`EINTR` (a plain fs sync call always completes, as in Node). The worker clears the flag when the `signal` message
+arrives, so a SIGINT handled by a listener cannot abort a later sync call.
 
 **Infinite loops:** a busy loop never yields, so message-based signals can't be handled. SIGKILL (terminate) always works. The terminal's Ctrl-C sends SIGINT then escalates to SIGKILL after 3 s if the process hasn't exited.
 

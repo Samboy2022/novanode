@@ -26,7 +26,7 @@ import { LazyFsServer } from './lazy-fs';
 import type { ProcessControl } from './process-control';
 import {
   ProcessStdinQueue, buildCrashReport, createInertProcessRecord, createProcessLimitError, hasSpoofedPid, isActiveProcess,
-  openLazyFsChannel, type ProcessExitEvent, type ProcessManagerOptions, type ProcessRecord, type ProcessStartEvent,
+  openLazyFsChannel, sendStdin, sendStdinEof, type ProcessExitEvent, type ProcessManagerOptions, type ProcessRecord, type ProcessStartEvent,
   type ProcessStatus, type SpawnOptions,
 } from './process-types';
 import type { SharedVFSController } from './shared-vfs';
@@ -70,8 +70,11 @@ export class ProcessManager {
   private readonly lazyServer: LazyFsServer;
   private readonly baseEnv: Record<string, string>;
   private readonly onReleasePorts: ((pid: number) => void) | undefined;
+  private readonly builtinCommands: ReadonlySet<string>;
 
   private nextPid = FIRST_PID;
+  /** Spawns that passed the limit check but are still awaiting a worker (counted toward the cap). */
+  private pendingSpawns = 0;
   private readonly entries = new Map<number, ManagedEntry>();
   private readonly crashes: CrashReport[] = [];
   private readonly listeners: { [K in keyof EventMap]: Set<(e: EventMap[K]) => void> } = {
@@ -95,6 +98,7 @@ export class ProcessManager {
     this.lazyServer = new LazyFsServer({ volume: opts.volume, logger: opts.logger, controller: opts.vfsController });
     this.baseEnv = { ...(opts.env ?? {}) };
     this.onReleasePorts = opts.onReleasePorts;
+    this.builtinCommands = new Set(opts.builtinCommands ?? []);
   }
 
   /** Number of currently non-terminal (`spawning` | `running` | `exiting`) processes. */
@@ -146,7 +150,7 @@ export class ProcessManager {
   resolveCommand(command: string, opts?: { cwd?: string; env?: Record<string, string>; isShellCaller?: boolean }): ExecTarget | null {
     const cwd = posix.resolve('/project', opts?.cwd ?? '/project');
     const env = buildProcessEnv(this.baseEnv, undefined, opts?.env);
-    return resolveCommand(this.volume, command, { cwd, env, isShellCaller: opts?.isShellCaller });
+    return resolveCommand(this.volume, command, { cwd, env, isShellCaller: opts?.isShellCaller, builtinCommands: this.builtinCommands });
   }
 
   /** SyncChannel handlers owned by `ProcessManager` (`stdin-read-sync`). */
@@ -165,7 +169,18 @@ export class ProcessManager {
    */
   async spawn(command: string, args: readonly string[] = [], opts: SpawnOptions = {}): Promise<SpawnedProcess> {
     if (this.disposed) throw novaError('ERR_INTERNAL', { detail: 'ProcessManager is disposed' });
-    if (this.activeCount >= this.maxProcesses) throw createProcessLimitError(this.maxProcesses);
+    // Reserve the slot synchronously: `pool.acquire()` below awaits, and concurrent spawns must
+    // not all pass the check before any of them is recorded (review fix #1).
+    if (this.activeCount + this.pendingSpawns >= this.maxProcesses) throw createProcessLimitError(this.maxProcesses);
+    this.pendingSpawns++;
+    try {
+      return await this.spawnReserved(command, args, opts);
+    } finally {
+      this.pendingSpawns--;
+    }
+  }
+
+  private async spawnReserved(command: string, args: readonly string[], opts: SpawnOptions): Promise<SpawnedProcess> {
 
     const ppid = opts.ppid ?? KERNEL_PID;
     const parent = ppid !== KERNEL_PID ? this.entries.get(ppid)?.record : undefined;
@@ -174,7 +189,7 @@ export class ProcessManager {
     if (st.kind !== 'dir') throw systemError('ENOTDIR', 'spawn', cwd);
 
     const env = buildProcessEnv(this.baseEnv, parent?.env, opts.env);
-    const resolved = resolveCommand(this.volume, command, { cwd, env, isShellCaller: opts.isShellCaller });
+    const resolved = resolveCommand(this.volume, command, { cwd, env, isShellCaller: opts.isShellCaller, builtinCommands: this.builtinCommands });
 
     const pid = this.nextPid++;
     const pgid = opts.pgid ?? (opts.newGroup || !parent ? pid : parent.pgid);
@@ -397,26 +412,12 @@ export class ProcessManager {
 
   private deliverStdin(pid: number, chunk: Uint8Array): void {
     const entry = this.entries.get(pid);
-    if (!entry || !isActiveProcess(entry.record.status) || entry.stdinQueue.eof) return;
-    entry.stdinQueue.push(chunk);
-    entry.controlObj?.signalStdin();
-    const wireCopy = chunk.slice();
-    try {
-      entry.record.worker.postMessage({ type: 'stdin', data: wireCopy }, [wireCopy.buffer]);
-    } catch {
-      // Ignore.
-    }
+    if (entry && isActiveProcess(entry.record.status)) sendStdin(entry.record.worker, entry.stdinQueue, entry.controlObj, chunk);
   }
 
   private deliverStdinEof(pid: number): void {
     const entry = this.entries.get(pid);
-    if (!entry || !isActiveProcess(entry.record.status) || !entry.stdinQueue.markEof()) return;
-    entry.controlObj?.signalStdin();
-    try {
-      entry.record.worker.postMessage({ type: 'stdin', eof: true });
-    } catch {
-      // Ignore.
-    }
+    if (entry && isActiveProcess(entry.record.status)) sendStdinEof(entry.record.worker, entry.stdinQueue, entry.controlObj);
   }
 
   private handleWorkerCrash(entry: ManagedEntry, rawError: NovaErrorJSON, recentModules: string[]): void {
@@ -475,6 +476,10 @@ export class ProcessManager {
     }
 
     entry.stdio.finish(exitCode);
+    const dropped = entry.stdio.droppedBytes();
+    if (dropped.stdout + dropped.stderr + dropped.output > 0) {
+      this.log.debug('unread process output was capped', { ...dropped }, record.pid);
+    }
     this.log.info('process exited', { status: terminalStatus, code: exitCode, signal }, record.pid);
     this.emit('process-exit', {
       pid: record.pid, ppid: record.ppid, command: record.command, code: exitCode, signal, status: terminalStatus,
