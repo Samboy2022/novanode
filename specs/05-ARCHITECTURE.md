@@ -126,14 +126,21 @@ novanode/
 │   │   ├── worker-stdio.ts      # StdioBatcher (4 ms / 32 KiB) + setupGlobals skeleton (worker)
 │   │   └── worker-entry.ts      # export-free IIFE entry → bundled as public/__worker__.js
 │   ├── engine/
-│   │   ├── script-engine.ts     # ScriptEngine (09)
-│   │   ├── resolver.ts          # ModuleResolver
-│   │   ├── module-transformer.ts# ESM→CJS-runtime transform
-│   │   ├── strip-typescript.ts  # TypeScriptStripper
+│   │   ├── script-engine.ts     # ScriptEngine (09): registry, require, compile (wrapper on line 1)
+│   │   ├── esm-linker.ts        # ESM link/evaluate, TLA graphs, require(esm), import(), CJS interop
+│   │   ├── module-record.ts     # ModuleRecord (09 §2), namespaces, toFileUrl
+│   │   ├── builtins.ts          # BuiltinRegistry + Phase 5 core builtins (module, process, path, url, timers)
+│   │   ├── resolver.ts          # ModuleResolver (+ resolver-constants.ts)
+│   │   ├── source-pipeline.ts   # decode → TS strip → JSX → ESM/CJS transform → TransformCache
+│   │   ├── module-transformer.ts# ESM→runtime transform (+ scope-analysis.ts, text-edits.ts)
+│   │   ├── cjs-lexer.ts         # CommonJS named-export detection (cjs-module-lexer heuristics)
+│   │   ├── strip-typescript.ts  # TypeScriptStripper (+ ts-strip-base.ts, ts-tokenizer.ts, ts-types.ts, ts-declarations.ts)
 │   │   ├── jsx.ts               # JSX transform (classic + automatic)
 │   │   ├── transform-cache.ts   # TransformCache (memory + IDB)
-│   │   ├── event-loop.ts        # EventLoopTracker (ref/unref handles)
-│   │   └── stack-traces.ts      # error formatting
+│   │   ├── event-loop.ts        # EventLoopTracker (ref/unref handles, Node timers)
+│   │   ├── stack-traces.ts      # Node-style uncaught output, frame parsing, captureStackTrace shim
+│   │   ├── node-cli.ts          # `node` argv parsing (FR-5.9)
+│   │   └── node-runtime.ts      # runNode: CLI → engine → loop → exit semantics (08 §10)
 │   ├── polyfills/
 │   │   ├── index.ts             # builtin registry: name → lazy factory
 │   │   ├── node/                # fs.ts, fs-promises.ts, path.ts, events.ts, buffer.ts, process.ts, stream/,
