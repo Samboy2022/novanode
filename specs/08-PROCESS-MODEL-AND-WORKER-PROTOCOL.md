@@ -2,7 +2,7 @@
 
 Covers: `ProcessManager`, `ProcessRecord`, `WorkerPool`, `WorkerKernel` (worker bootstrap), stdio, signals,
 child processes, `worker_threads`, and the complete typed message protocol.
-Files: `src/threading/process-manager.ts`, `worker-pool.ts`, `worker-entry.ts`, `src/shared/protocol.ts`, `src/sdk/process-handle.ts`.
+Files: `src/threading/process-manager.ts` (+ `process-types.ts`, `command-resolver.ts`, `kernel-pipe.ts`), `worker-pool.ts`, `worker-entry.ts` (+ `worker-kernel.ts`, `worker-stdio.ts`), `src/shared/protocol.ts`, `src/sdk/process-handle.ts`.
 
 ---
 

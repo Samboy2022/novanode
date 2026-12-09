@@ -115,11 +115,16 @@ novanode/
 │   │   ├── sync-channel.ts      # SyncChannel layout + SyncChannelController (kernel, 07 §4)
 │   │   ├── sync-channel-client.ts # SyncChannelClient (worker; blocks with Atomics.wait)
 │   │   ├── process-control.ts   # ProcessControl SAB (05 §4.2)
-│   │   ├── process-manager.ts   # ProcessManager, ProcessRecord (08)
-│   │   ├── worker-pool.ts       # WorkerPool (warm workers)
+│   │   ├── process-manager.ts   # ProcessManager (08)
+│   │   ├── process-types.ts     # ProcessRecord, SpawnOptions, ProcessStdinQueue, CrashReport builder
+│   │   ├── command-resolver.ts  # resolveCommand order (08 §3) + default process env (08 §1)
+│   │   ├── kernel-pipe.ts       # KernelPipe (64 KiB backpressure, 08 §4) + process Web Streams
+│   │   ├── worker-pool.ts       # WorkerPool (warm single-use workers, 08 §2)
 │   │   ├── vfs-bridge.ts        # VfsBridge: mirror + vfs-sync / vfs-remap; VFS sync-call handlers
 │   │   ├── lazy-fs.ts           # LazyFsServer (kernel) + LazyFsClient (worker)
-│   │   └── worker-entry.ts      # WorkerKernel → bundled as public/__worker__.js
+│   │   ├── worker-kernel.ts     # WorkerKernel bootstrap + message router (worker, 08 §9)
+│   │   ├── worker-stdio.ts      # StdioBatcher (4 ms / 32 KiB) + setupGlobals skeleton (worker)
+│   │   └── worker-entry.ts      # export-free IIFE entry → bundled as public/__worker__.js
 │   ├── engine/
 │   │   ├── script-engine.ts     # ScriptEngine (09)
 │   │   ├── resolver.ts          # ModuleResolver

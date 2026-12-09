@@ -61,6 +61,7 @@ export default defineConfig({
         test: {
           name: 'browser',
           include: browserInclude,
+          fileParallelism: false,
           provide: { isolated: true },
           browser: {
             enabled: true,
@@ -75,6 +76,7 @@ export default defineConfig({
         test: {
           name: 'browser-degraded',
           include: browserInclude,
+          fileParallelism: false,
           provide: { isolated: false },
           browser: {
             enabled: true,
