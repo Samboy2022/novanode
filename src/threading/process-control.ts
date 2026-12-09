@@ -28,10 +28,15 @@ export class ProcessControl {
     if (!sab) this.resize(size.cols, size.rows);
   }
 
-  /** Raises the interrupt flag and wakes a worker blocked on it. */
-  interrupt(): void {
-    Atomics.store(this.view, PC.INTERRUPT, 1);
+  /** Raises the interrupt flag (default `2` = SIGINT, 08 §5) and wakes a worker blocked on it. */
+  interrupt(signalCode = 2): void {
+    Atomics.store(this.view, PC.INTERRUPT, signalCode);
     Atomics.notify(this.view, PC.INTERRUPT);
+  }
+
+  /** Worker: current interrupt signal code (`0` = none, `2` = SIGINT). */
+  get interruptFlag(): number {
+    return Atomics.load(this.view, PC.INTERRUPT);
   }
 
   /** Worker: true if an interrupt is pending. */

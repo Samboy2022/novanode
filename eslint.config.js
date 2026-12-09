@@ -31,6 +31,8 @@ const KERNEL_FILES = [
 /** Worker-side files inside kernel folders (the worker halves). */
 const WORKER_FILES_IN_KERNEL_DIRS = [
   'src/threading/worker-entry.ts',
+  'src/threading/worker-kernel.ts',
+  'src/threading/worker-stdio.ts',
   'src/threading/shared-vfs-reader.ts',
   'src/threading/sync-channel-client.ts',
   'src/network/service-worker.ts',
@@ -68,7 +70,7 @@ export default tseslint.config(
       // which lives in a kernel folder but bootstraps the worker-only layers.
       'boundaries/files': [
         { pattern: ['src/index.ts', 'src/themes.ts'], category: 'sdk-entry' },
-        { pattern: 'src/threading/worker-entry.ts', category: 'worker-entry' },
+        { pattern: ['src/threading/worker-entry.ts', 'src/threading/worker-kernel.ts', 'src/threading/worker-stdio.ts'], category: 'worker-entry' },
       ],
       'boundaries/elements': [
         { type: 'sdk', pattern: 'src/sdk' },
