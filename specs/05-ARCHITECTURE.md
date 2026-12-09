@@ -105,12 +105,19 @@ novanode/
 │   │   ├── binary-snapshot.ts   # encodeSnapshot / decodeSnapshot (07 §5)
 │   │   └── tree.ts              # mount(tree) / export(tree) helpers
 │   ├── threading/
-│   │   ├── shared-vfs.ts        # SharedVFSController (writer) + layout constants
+│   │   ├── shared-vfs.ts        # SharedVFSController (mirror policy, promotion, compaction)
+│   │   ├── shared-vfs-image.ts  # VfsImage: writer primitives for one SharedVFS buffer
+│   │   ├── shared-vfs-layout.ts # layout v2 offsets, header words, entry flags, index probe
 │   │   ├── shared-vfs-reader.ts # SharedVFSReader (worker)
-│   │   ├── sync-channel.ts      # SyncChannelController + SyncChannelClient (07 §4)
+│   │   ├── path-resolve.ts      # worker-side path walk (symlinks, .., ENOTDIR, ELOOP)
+│   │   ├── worker-vfs.ts        # WorkerVFS: overlay → SharedVFS/snapshot → LazyFsClient (worker)
+│   │   ├── snapshot-view.ts     # SnapshotView: degraded worker's local snapshot (worker)
+│   │   ├── sync-channel.ts      # SyncChannel layout + SyncChannelController (kernel, 07 §4)
+│   │   ├── sync-channel-client.ts # SyncChannelClient (worker; blocks with Atomics.wait)
+│   │   ├── process-control.ts   # ProcessControl SAB (05 §4.2)
 │   │   ├── process-manager.ts   # ProcessManager, ProcessRecord (08)
 │   │   ├── worker-pool.ts       # WorkerPool (warm workers)
-│   │   ├── vfs-bridge.ts        # broadcasts vfs-sync / vfs-invalidate
+│   │   ├── vfs-bridge.ts        # VfsBridge: mirror + vfs-sync / vfs-remap; VFS sync-call handlers
 │   │   ├── lazy-fs.ts           # LazyFsServer (kernel) + LazyFsClient (worker)
 │   │   └── worker-entry.ts      # WorkerKernel → bundled as public/__worker__.js
 │   ├── engine/

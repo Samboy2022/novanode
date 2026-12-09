@@ -2,7 +2,7 @@
 
 Covers: `MemoryVolume`, `WatchRegistry`, `FdTable`, `SharedVFSController` / `SharedVFSReader`, `SyncChannelController` /
 `SyncChannelClient`, `LazyFsServer` / `LazyFsClient`, binary snapshots and OPFS persistence.
-Files: `src/vfs/*`, `src/threading/shared-vfs*.ts`, `src/threading/sync-channel.ts`, `src/threading/lazy-fs.ts`, `src/persistence/snapshot-store.ts`.
+Files: `src/vfs/*`, `src/threading/shared-vfs*.ts` (controller, image, layout, reader), `src/threading/path-resolve.ts`, `src/threading/worker-vfs.ts`, `src/threading/snapshot-view.ts`, `src/threading/sync-channel.ts` (kernel) + `sync-channel-client.ts` (worker), `src/threading/lazy-fs.ts`, `src/threading/vfs-bridge.ts`, `src/threading/process-control.ts`, `src/persistence/snapshot-store.ts`.
 
 ---
 
@@ -105,6 +105,7 @@ HEADER        0             64              16 × Int32 (below)
 INDEX         64            524,288         131,072 × Int32 slots (value = entryIndex+1; 0 empty; -1 tombstone)
 ENTRIES       524,352       17,825,792      65,536 × 272-byte entries
 DATA          18,350,144    capacity-…      append-only file bytes, directory listings, long paths
+STAMPS        size-262,144  262,144         65,536 × Int32 last-read stamps (LRU eviction, §3.3)
 Total         default 128 MiB (configurable 64–256 MiB)
 ```
 
@@ -120,7 +121,10 @@ Total         default 128 MiB (configurable 64–256 MiB)
 | 6 | `LAYOUT_VERSION` | `2` |
 | 7 | `GENERATION` | increments on each compaction |
 | 8 | `VOLUME_SEQ` | MemoryVolume `seq` this mirror reflects |
-| 9–15 | reserved | |
+| 9 | `READ_CLOCK` | logical clock; the writer bumps it per batch, readers copy it into `STAMPS[entry]` on content reads |
+| 10 | `RETIRED` | 1 once the kernel stopped mirroring into this buffer (replaced by compaction) |
+| 11 | `OVERFLOW` | 1 if a path could not be mirrored (entry table full): a reader miss must ask the kernel (`resolve-lazy-sync`) |
+| 12–15 | reserved | |
 
 **Entry (272 bytes, offsets within entry):**
 | Off | Type | Field |
@@ -152,6 +156,12 @@ Atomics.add(SEQ, 1)                       // even again
 WRITER_LOCK = 0
 if WASTE_BYTES > 16 MiB or TOMBSTONES > ENTRY_COUNT * 0.25 or DATA full: scheduleCompaction()
 ```
+Implementation notes (S3.1): entry contents (listings, encoded paths/targets) are prepared **before** `SEQ` goes odd, so
+the odd window covers only the copies. File content that does not fit in DATA is stored metadata-only (`LAZY`) and
+compaction is scheduled; a reader resolves such entries through the kernel like any lazy file. Hard links: every name of
+an inode is rewritten when one of them changes. Compaction never runs for fewer than 256 tombstones (avoids thrashing
+tiny volumes).
+
 If DATA has no room even after compaction → evict `LAZY`-eligible `node_modules` file contents (mark `LAZY`, keep metadata) using LRU of last-read stamps; workers then fall back to LazyFsClient for those files.
 
 ### 3.2 Reader algorithm (worker, `SharedVFSReader.read(path)`)
@@ -161,9 +171,15 @@ for attempt in 0..63:
   idx = probe(INDEX, fnv1a(path)) comparing pathHash then bytes
   if not found → result ENOENT-candidate
   copy entry fields + content bytes into a new Uint8Array (slice)
-  s2 = Atomics.load(SEQ); if s1 === s2 → return result
-throw new Error('SharedVFS contention') // never expected; logged
+  s2 = Atomics.compareExchange(SEQ, s1, s1); if s1 === s2 → return result
+throw ERR_INTERNAL('SharedVFS contention') // never expected; logged
 ```
+- The recheck is a **read-modify-write**, not `Atomics.load`: on weakly ordered CPUs (ARM64) plain loads may be
+  reordered after an acquire load, which tears reads (the S3.2 torture test caught this on Apple Silicon). The CAS
+  writes back the value it read, so it never changes `SEQ`, and it is a full barrier.
+- The 64 attempts count only attempts that saw a concurrent change. Waiting while `SEQ` is odd is bounded by time
+  (1 s total), because a busy writer can keep `SEQ` odd across many short batches.
+- Readers copy `READ_CLOCK` into `STAMPS[entry]` when they copy file content (LRU input for §3.3).
 ENOENT-candidate is double-checked against the worker **overlay** (own writes) and, if the path is under a lazy
 directory, against LazyFsClient before throwing `ENOENT`.
 
@@ -171,18 +187,26 @@ directory, against LazyFsClient before throwing `ENOENT`.
 Runs on the kernel in chunks of ≤ 8 ms. Builds a fresh layout in a **second SAB** of the same size, then posts
 `vfs-remap { sab, generation }` to all workers, which swap their reader views at the next read. Old SAB is released after
 all workers ack (or after 2 s). This avoids blocking readers during compaction (FR-3.3).
+Details (S3.3): the new buffer is built from MemoryVolume (the truth) in slices targeted at 4 ms; paths changed meanwhile
+are replayed (in slices too, until ≤ 256 remain for the swap task). Until the old buffer is released, every mirror is
+written to **both** buffers, so a worker that has not processed `vfs-remap` yet still sees fresh data. Workers answer
+`vfs-remap-ack { pid, generation }`; the released buffer gets `RETIRED = 1`. Eviction (LRU by `STAMPS`) runs when live data
+plus pending content would exceed 90 % of DATA, and evicts promoted lazy-dir files down to 75 %.
 
 ### 3.4 Degraded mode (no SAB)
 On spawn the worker receives a `VFSBinarySnapshot` (transferred) + `lazyFsPort`. Reads hit the snapshot first,
 then `LazyFsClient` (async → only usable by async APIs; sync API on a missing lazy file throws
 `ERR_SYNC_UNAVAILABLE` with the path). Kernel broadcasts `vfs-sync` messages carrying changed file bytes (≤ 1 MiB each) so snapshots stay fresh.
+Each record is a `VfsSyncFile { path, data, kind?, mode?, mtimeMs?, inode?, size?, target?, omitted? }` (`protocol.ts`):
+`data: null` = deleted; files over 1 MiB come with `omitted: true` and no bytes; paths under lazy directories are never
+sent (only listed in `paths`, which invalidates the worker's `LazyFsClient` cache). A rename sends the whole moved subtree.
 
 ## 4. SyncChannel — blocking RPC
 
 ### 4.1 Layout
 ```text
 SLOTS          64 × 16,384 bytes (4,096 Int32 each)
-  [0] STATUS   0 IDLE · 1 PENDING · 2 COMPLETE · 3 ERROR · 4 CHUNK (more data follows)
+  [0] STATUS   0 IDLE · 1 PENDING · 2 COMPLETE · 3 ERROR · 4 CHUNK (more data follows) · 5 RESPONDING (kernel writing)
   [1] CODE     exit code / errno / chunk index
   [2] LENGTH   payload byte length in this frame
   [3] FLAGS    bit0 JSON payload · bit1 binary payload · bit2 last chunk
@@ -203,6 +227,15 @@ TAIL (after slots)
 5. **Release** (worker): increment `GENERATIONS[slot]`, set `STATUS = IDLE`, CAS-push slot to free list.
 
 The kernel **never** calls `Atomics.wait` (forbidden on the main thread); it only stores and `Atomics.notify`.
+To learn that a chunk was consumed it uses `Atomics.waitAsync` where available, otherwise it polls with `setTimeout(0)`.
+
+Implementation notes (S3.4):
+- Before writing a frame the kernel moves `STATUS` `PENDING → RESPONDING` with a CAS; a worker that times out moves it
+  `PENDING → IDLE` with a CAS. Exactly one side wins, so a late reply can never land in a reused slot.
+- The free-list tag is the slot's generation (`FREE_HEAD = (GENERATIONS[slot] << 16) | slot`, 15-bit tag): every release
+  bumps the generation, so a slot that returns to the head always carries a new tag (ABA-safe without a separate counter).
+- Timeouts throw `ETIMEDOUT` (syscall = call kind); an interrupt during `spawn-sync` throws `EINTR`; pool exhaustion throws
+  `EAGAIN`. Calls without a kernel handler yet answer `ERR_NOT_SUPPORTED`.
 
 ### 4.3 Typed client
 ```ts
@@ -230,7 +263,8 @@ SnapshotEntry = { p: path, k: 'f'|'d'|'l', m: mode, t: mtimeMs, o?: offset, n?: 
 
 ## 6. Lazy filesystem (lean spawn)
 
-`LazyFsServer` (kernel) answers `lazy-read {path}` / `lazy-stat` / `lazy-readdir` over a dedicated `MessagePort`
+`LazyFsServer` (kernel) answers `lazy-read {path}` / `lazy-stat` / `lazy-readdir` (`LazyFsRequest` → `LazyFsResponse`
+`lazy-result`, guard-validated, in `protocol.ts`) over a dedicated `MessagePort`
 per worker. `LazyFsClient` caches results in the worker for the worker's lifetime and invalidates on `vfs-sync`.
 With SAB available, the same mechanism instead **promotes** the requested file into SharedVFS (clears `LAZY`) so the next
 process reads it synchronously.
