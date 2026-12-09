@@ -71,8 +71,12 @@ describe('S4.2 ProcessManager spawn, stdio and exit', () => {
     return { logger, volume, pool, pm };
   }
 
-  it('AC1 (Phase 4 __test-echo target; node -e re-verified in Phase 5) & ProcessHandle helpers (.text, .lines, stdin)', async () => {
+  it('AC1: node -e prints and exits 0 (re-verified in Phase 5) & ProcessHandle helpers (.text, .lines, stdin)', async () => {
     const { pm } = await setup();
+
+    const node = ProcessHandle.from(await pm.spawn('node', ['-e', 'console.log(1)']));
+    expect(await node.output.text()).toBe('1\n');
+    expect(await node.exit).toBe(0);
 
     const p1 = ProcessHandle.from(await pm.spawn('__test-echo', ['1']));
     expect(p1).toBeInstanceOf(ProcessHandle);

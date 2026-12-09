@@ -78,6 +78,8 @@ async function run(entry: string, ctx: BuiltinTargetContext): Promise<void> {
       k.batcher.write('stdout', 'ready\n');
       k.batcher.flush('stdout');
       await new Promise<void>((resolve) => {
+        // Drain stdin: like a Node stream, `end` only follows once buffered data was read.
+        k.proc.stdin.on('data', () => {});
         k.proc.stdin.once('end', () => resolve());
       });
       k.finishProcess(0);
