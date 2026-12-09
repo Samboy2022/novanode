@@ -39,6 +39,7 @@ self.onmessage = async (e: MessageEvent<Cmd | { type: 'vfs-remap'; sab: SharedAr
   let reads = 0;
   let torn = 0;
   let missing = 0;
+  let lazy = 0;
   let seed = msg.id * 7919 + 1;
   while (Atomics.load(stop, 0) === 0) {
     for (let i = 0; i < 200; i++) {
@@ -54,12 +55,13 @@ self.onmessage = async (e: MessageEvent<Cmd | { type: 'vfs-remap'; sab: SharedAr
           }
         }
       } catch (err) {
-        missing++;
+        if ((err as { code?: string }).code === 'ERR_SYNC_UNAVAILABLE') lazy++;
+        else missing++;
         if (missing < 3) self.postMessage({ dbg: { path, code: (err as { code?: string }).code, msg: String(err), gen: reader.generation, retired: reader.retired } });
       }
       reads++;
     }
     await new Promise((r) => setTimeout(r, 0));
   }
-  self.postMessage({ reads, torn, missing, retries: reader.retries, generation: reader.generation });
+  self.postMessage({ reads, torn, missing, lazy, retries: reader.retries, generation: reader.generation });
 };

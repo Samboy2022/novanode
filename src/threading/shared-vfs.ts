@@ -29,6 +29,10 @@ export const REMAP_RELEASE_MS = 2000;
 /** Eviction runs when live data would exceed this share of DATA, and evicts down to the target. */
 export const EVICT_HIGH_RATIO = 0.9;
 export const EVICT_TARGET_RATIO = 0.75;
+/** Compaction slices stop after this long, leaving headroom under the 8 ms kernel budget. */
+export const COMPACT_SLICE_TARGET_MS = KERNEL_SLICE_MS / 2;
+/** Paths still dirty at the end of compaction that may be replayed inside the swap task. */
+export const MAX_SWAP_REPLAY = 256;
 
 /** Options for {@link SharedVFSController}. */
 export interface SharedVFSControllerOptions {
@@ -89,6 +93,8 @@ export class SharedVFSController {
   private compaction: Promise<void> | null = null;
   private compactTimer: ReturnType<typeof setTimeout> | null = null;
   private starvedWasteMark = -1;
+  /** Stats of the most recent compaction (diagnostics, S3.3 AC3). */
+  lastCompaction: { generation: number; slices: number; overBudget: number; longestSliceMs: number; swapMs: number; evicted: number; totalMs: number } | null = null;
 
   constructor(opts: SharedVFSControllerOptions) {
     this.volume = opts.volume;
@@ -390,32 +396,42 @@ export class SharedVFSController {
     const next = new VfsImage(new SharedArrayBuffer(old.sab.byteLength), generation);
     const evict = this.planEviction(old);
     this.dirty = new Set();
-    const paths = [...this.kinds.keys()];
-    let i = 0;
     let slices = 0;
     let longest = 0;
-    while (i < paths.length) {
-      const t0 = performance.now();
-      next.begin();
-      try {
-        do {
-          const path = paths[i++]!;
-          if (this.kinds.has(path)) this.write(next, path, this.lookup(path), evict.has(path));
-        } while (i < paths.length && performance.now() - t0 < KERNEL_SLICE_MS - 1);
-      } finally {
-        next.end(this.volume.seq);
+    let overBudget = 0;
+    // Copy every path from the volume in slices; then replay paths changed meanwhile, also in
+    // slices, until few enough are left to finish in the swap task.
+    let batch: Array<[string, boolean]> = [...this.kinds.keys()].map((p) => [p, evict.has(p)]);
+    const entries = batch.length;
+    while (batch.length > 0) {
+      let i = 0;
+      while (i < batch.length) {
+        const t0 = performance.now();
+        next.begin();
+        try {
+          do {
+            const [path, ev] = batch[i++]!;
+            this.write(next, path, this.kinds.has(path) ? this.lookup(path) : null, ev);
+          } while (i < batch.length && performance.now() - t0 < COMPACT_SLICE_TARGET_MS);
+        } finally {
+          next.end(this.volume.seq);
+        }
+        const took = performance.now() - t0;
+        longest = Math.max(longest, took);
+        if (took > KERNEL_SLICE_MS) overBudget++;
+        slices++;
+        await yieldToEventLoop();
       }
-      longest = Math.max(longest, performance.now() - t0);
-      slices++;
-      if (i < paths.length) await yieldToEventLoop();
+      if (this.dirty.size <= MAX_SWAP_REPLAY) break;
+      batch = [...this.dirty].map((p) => [p, false]);
+      this.dirty.clear();
     }
-    // Replay what changed meanwhile, then swap (one short task).
     const dirty = this.dirty;
     this.dirty = null;
+    const tSwap = performance.now();
     next.begin();
     try {
       for (const path of dirty) this.write(next, path, this.kinds.has(path) ? this.lookup(path) : null, false);
-      for (const path of this.starved) if (this.kinds.has(path)) this.write(next, path, this.lookup(path), false);
     } finally {
       next.end(this.volume.seq);
     }
@@ -425,9 +441,14 @@ export class SharedVFSController {
     this.image = next;
     const expected = this.onRemap?.(next.sab, generation) ?? 0;
     this.retire(old, generation, expected);
+    const swapMs = performance.now() - tSwap;
+    longest = Math.max(longest, swapMs);
+    if (swapMs > KERNEL_SLICE_MS) overBudget++;
+    if (overBudget > 0) this.log.warn('compaction task over the 8 ms budget', { generation, overBudget, longestMs: longest });
+    this.lastCompaction = { generation, slices, overBudget, longestSliceMs: longest, swapMs, evicted: evict.size, totalMs: performance.now() - started };
     this.log.info('compacted', {
       generation,
-      entries: paths.length,
+      entries,
       evicted: evict.size,
       dataUsed: next.header(H.DATA_USED),
       reclaimed: old.header(H.DATA_USED) - next.header(H.DATA_USED),
