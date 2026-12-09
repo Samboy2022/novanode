@@ -32,6 +32,7 @@ const KERNEL_FILES = [
 const WORKER_FILES_IN_KERNEL_DIRS = [
   'src/threading/worker-entry.ts',
   'src/threading/shared-vfs-reader.ts',
+  'src/threading/sync-channel-client.ts',
   'src/network/service-worker.ts',
   'src/network/relay.ts',
   'src/network/preview-bridge.ts',

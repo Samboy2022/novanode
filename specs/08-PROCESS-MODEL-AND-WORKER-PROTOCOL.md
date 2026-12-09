@@ -110,7 +110,7 @@ type KernelToWorker =
   | { type: 'stdin'; data?: Uint8Array; eof?: boolean }
   | { type: 'signal'; signal: 'SIGINT' | 'SIGTERM' | 'SIGHUP' | 'SIGTSTP' | 'SIGCONT' }
   | { type: 'resize'; cols: number; rows: number }
-  | { type: 'vfs-sync'; seq: number; paths: string[]; files?: Array<{ path: string; data: Uint8Array | null }> }
+  | { type: 'vfs-sync'; seq: number; paths: string[]; files?: VfsSyncFile[] }   // files: degraded mode only (07 §3.4)
   | { type: 'vfs-invalidate'; prefix: string }
   | { type: 'vfs-remap'; sab: SharedArrayBuffer; generation: number }
   | { type: 'fs-events'; watchId: number; events: Array<{ type: 'change' | 'rename'; path: string }> }
@@ -137,6 +137,7 @@ type WorkerToKernel =
   | { type: 'shell-done'; pid: number; code: number }              // interactive shell finished a command line
   | { type: 'raw-mode'; pid: number; enabled: boolean }
   | { type: 'sync-call'; pid: number; handle: number; call: SyncCall }
+  | { type: 'vfs-remap-ack'; pid: number; generation: number }   // worker switched to the compacted SharedVFS (07 §3.3); idle pool workers send pid 0
   | { type: 'async-call'; pid: number; callId: number; call: AsyncCall } // vfs-op, readdir-lazy, watch, unwatch, egress-fetch
   | { type: 'server-listen'; pid: number; port: number; host: string; kind: 'http' | 'ws' | 'net' }
   | { type: 'server-close'; pid: number; port: number }
