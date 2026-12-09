@@ -272,6 +272,26 @@ export class WorkerVFS {
     return r.entry.target ?? '';
   }
 
+  /** Canonical physical path with all symlinks expanded (`ENOENT` if absent). */
+  realpath(path: string): string {
+    const p = this.abs(path);
+    const o = this.overlay.get(p)?.value;
+    if (o) {
+      if (o.kind === 'deleted') throw systemError('ENOENT', 'realpath', path);
+      return p;
+    }
+    if (this.opts.reader) {
+      const e = this.opts.reader.lookup(p, { follow: true, syscall: 'realpath' });
+      if (e) return e.path;
+      throw systemError('ENOENT', 'realpath', path);
+    }
+    const r = this.opts.snapshot!.resolve(p, true, 'realpath');
+    if (r.entry) return r.path;
+    if (this.opts.lazy?.cachedStat(p, true)) return r.path;
+    if (this.isLazyPath(r.path)) throw lazyError(path);
+    throw systemError('ENOENT', 'realpath', path);
+  }
+
   // ── Async reads (may load lazy content) ─────────────────────────────────────────────────
 
   /** File bytes; loads lazy files through the lazy FS (and caches them). */
