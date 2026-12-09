@@ -5,5 +5,8 @@
 export { Runtime } from './sdk/runtime';
 export type { BootOptions, PreviewMode, RuntimeState } from './sdk/runtime';
 export type { FeatureMode, FeatureProbes, RuntimeFeatures } from './sdk/features';
+export type { KillOptions, ProcessHandle, ProcessOutputStream, ProcessSignal } from './sdk/process-handle';
+export type { ProcessExitEvent, ProcessRecord, ProcessStartEvent, ProcessStatus, SpawnOptions } from './threading/process-manager';
+export type { CrashReport, LogEntry, LogLevel } from './shared/logger';
 export { NovaError } from './shared/errors';
 export type { NovaErrorJSON } from './shared/errors';

@@ -385,18 +385,19 @@ _Entry gate: Phase 3 stories S3.1–S3.5 are all merged on `main` (green in Chro
 - [x] [ADDED] P4.T1.5 Split worker bootstrap into `worker-kernel.ts` and `worker-stdio.ts` (500-line rule & Node unit testability while keeping `worker-entry.ts` export-free for the IIFE build).
 
 ### P4.T2 — S4.2 ProcessManager spawn, stdio and exit (P0, 8 pts)
-**Status:** 🟨 In progress — 2026-12-09 — gemini-4
-- [ ] P4.T2.1 `tests/browser/process/spawn.browser.test.ts` (AC1 `node -e` → re-verified in Phase 5; AC2 PIDs from 100, `ppid=1`; AC3 unknown command → 127 + `sh: foo: command not found`; AC4 > 32 → `ERR_PROCESS_LIMIT`/`EAGAIN`; AC5 stdout batching ≤ 1 frame / 4 ms or 32 KiB).
-- [ ] P4.T2.2 `src/threading/process-manager.ts`: `ProcessRecord` (05 §4.3), PID counter from 100 (PID 1 = kernel), status machine 05 §6.2 (`spawning → running → exiting → exited`, `killed`, `crashed`), `process-start`/`process-exit` events.
-- [ ] P4.T2.3 `resolveCommand` order (08 §3): shell builtins (shell caller only) → path with shebang → `node`/`npm`/`npx`/`sh`/`bash` → PATH `.bin` → 127.
-- [ ] P4.T2.4 Default env (08 §1): `HOME, PATH, SHELL, TERM, USER, NOVANODE=1`; cwd default `/project`, `ENOENT` if missing; env inherit then override.
-- [ ] P4.T2.5 Worker-side stdout/stderr batching (4 ms / 32 KiB), transferred `Uint8Array`s.
-- [ ] P4.T2.6 `src/sdk/process-handle.ts` `ProcessHandle`: `pid`, `stdin` WritableStream, `stdout`/`stderr` ReadableStream, `output` (merged) with `.text()`/`.lines()` helpers (03 §1), `exit: Promise<number>`, `kill(signal)`, `resize(cols, rows)`.
-- [ ] P4.T2.7 Kernel pipes with 64 KiB high-water backpressure (08 §4) — used by shell pipelines later.
-- [ ] P4.T2.8 On exit: close ports (hook for PortRegistry), kill non-detached children, free fds, terminate worker, refill pool.
+**Status:** 🟨 In progress — 2026-12-09 — gemini-4 _(all sub-tasks done; green in Chromium (full) and WebKit + Chromium (degraded); AC1 `node -e` re-verified in Phase 5 per Phase 4 Note; Firefox needs verifying in CI (§19), then ✅)_
+- [x] P4.T2.1 `tests/browser/process/spawn.browser.test.ts` (AC1 `node -e` → re-verified in Phase 5; AC2 PIDs from 100, `ppid=1`; AC3 unknown command → 127 + `sh: foo: command not found`; AC4 > 32 → `ERR_PROCESS_LIMIT`/`EAGAIN`; AC5 stdout batching ≤ 1 frame / 4 ms or 32 KiB).
+- [x] P4.T2.2 `src/threading/process-manager.ts`: `ProcessRecord` (05 §4.3), PID counter from 100 (PID 1 = kernel), status machine 05 §6.2 (`spawning → running → exiting → exited`, `killed`, `crashed`), `process-start`/`process-exit` events.
+- [x] P4.T2.3 `resolveCommand` order (08 §3): shell builtins (shell caller only) → path with shebang → `node`/`npm`/`npx`/`sh`/`bash` → PATH `.bin` → 127.
+- [x] P4.T2.4 Default env (08 §1): `HOME, PATH, SHELL, TERM, USER, NOVANODE=1`; cwd default `/project`, `ENOENT` if missing; env inherit then override.
+- [x] P4.T2.5 Worker-side stdout/stderr batching (4 ms / 32 KiB), transferred `Uint8Array`s.
+- [x] P4.T2.6 `src/sdk/process-handle.ts` `ProcessHandle`: `pid`, `stdin` WritableStream, `stdout`/`stderr` ReadableStream, `output` (merged) with `.text()`/`.lines()` helpers (03 §1), `exit: Promise<number>`, `kill(signal)`, `resize(cols, rows)`.
+- [x] P4.T2.7 Kernel pipes with 64 KiB high-water backpressure (08 §4) — used by shell pipelines later.
+- [x] P4.T2.8 On exit: close ports (hook for PortRegistry), kill non-detached children, free fds, terminate worker, refill pool.
+- [x] [ADDED] P4.T2.9 Split `command-resolver.ts` and `kernel-pipe.ts` out of `process-manager.ts` (500-line rule & `sdk → threading` boundary compliance).
 
 ### P4.T3 — S4.3 Signals and kill semantics (P0, 5 pts)
-**Status:** ⬜
+**Status:** 🟨 In progress — 2026-12-09 — gemini-4
 - [ ] P4.T3.1 `tests/browser/process/signals.browser.test.ts` (AC1 SIGINT no listener → 130, listener → continues; AC2 SIGKILL ≤ 100 ms, 137, `killed`; AC3 busy loop SIGINT → SIGKILL after 3 s; AC4 SIGINT interrupts blocking `execSync` via `interruptFlag`).
 - [ ] P4.T3.2 `ProcessManager.kill(pid, signal, { escalateAfterMs })`; SIGTERM → 143 / 2 s escalation with `force`; SIGHUP → 129; SIGWINCH via `resize`.
 - [ ] P4.T3.3 `ProcessControl.interruptFlag = 2` + `Atomics.notify` to wake sync waits.
