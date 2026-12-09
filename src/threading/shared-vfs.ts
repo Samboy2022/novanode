@@ -13,26 +13,19 @@
  *
  * Kernel only: never blocks (golden rule 2).
  */
-import { COMPACT_TOMBSTONE_RATIO, COMPACT_WASTE_BYTES, DEFAULT_SHARED_VFS_MB, KERNEL_SLICE_MS } from '../shared/constants';
+import {
+  COMPACT_SLICE_TARGET_MS, COMPACT_TOMBSTONE_RATIO, COMPACT_WASTE_BYTES, DEFAULT_SHARED_VFS_MB, EVICT_HIGH_RATIO, EVICT_TARGET_RATIO,
+  KERNEL_SLICE_MS, MAX_SWAP_REPLAY, MIN_COMPACT_TOMBSTONES, REMAP_RELEASE_MS,
+} from '../shared/constants';
 import { utf8Encode } from '../shared/encoding';
 import type { Logger } from '../shared/logger';
 import type { VfsOp } from '../shared/vfs-types';
 import type { MemoryVolume, OpResult } from '../vfs/memory-volume';
 import type { VFSNode } from '../vfs/nodes';
-import { VfsImage, type EntryMeta } from './shared-vfs-image';
+import { VfsImage, planLruEviction, type EntryMeta } from './shared-vfs-image';
 import { F, H, sharedVfsBytes } from './shared-vfs-layout';
 
-/** Compaction never runs for fewer tombstones than this (avoids thrashing tiny volumes). */
-export const MIN_COMPACT_TOMBSTONES = 256;
-/** How long the old buffer stays mirrored after `vfs-remap` if not every worker acknowledged. */
-export const REMAP_RELEASE_MS = 2000;
-/** Eviction runs when live data would exceed this share of DATA, and evicts down to the target. */
-export const EVICT_HIGH_RATIO = 0.9;
-export const EVICT_TARGET_RATIO = 0.75;
-/** Compaction slices stop after this long, leaving headroom under the 8 ms kernel budget. */
-export const COMPACT_SLICE_TARGET_MS = KERNEL_SLICE_MS / 2;
-/** Paths still dirty at the end of compaction that may be replayed inside the swap task. */
-export const MAX_SWAP_REPLAY = 256;
+export { COMPACT_SLICE_TARGET_MS, EVICT_HIGH_RATIO, EVICT_TARGET_RATIO, MAX_SWAP_REPLAY, MIN_COMPACT_TOMBSTONES, REMAP_RELEASE_MS };
 
 /** Options for {@link SharedVFSController}. */
 export interface SharedVFSControllerOptions {
@@ -458,27 +451,17 @@ export class SharedVFSController {
     });
   }
 
-  /** LRU eviction plan: least-recently-read promoted lazy-dir files, when live data won't fit (S3.3 AC4). */
+  /** LRU eviction plan (S3.3 AC4); evicted paths stop being promoted. */
   private planEviction(img: VfsImage): Set<string> {
-    const evict = new Set<string>();
-    const capacity = img.views.dataCapacity;
-    let need = img.liveBytes();
-    for (const p of this.starved) need += this.lookupSize(p);
-    if (need <= capacity * EVICT_HIGH_RATIO) return evict;
-    const candidates = [...this.promoted].filter((p) => img.contentBytes(p) > 0).sort((a, b) => img.stampOf(a) - img.stampOf(b));
-    for (const p of candidates) {
-      if (need <= capacity * EVICT_TARGET_RATIO) break;
-      need -= img.contentBytes(p);
-      evict.add(p);
-      this.promoted.delete(p);
+    let pending = 0;
+    for (const p of this.starved) {
+      const node = this.lookup(p);
+      if (node?.kind === 'file') pending += node.content.byteLength;
     }
+    const evict = planLruEviction(img, this.promoted, pending, EVICT_HIGH_RATIO, EVICT_TARGET_RATIO);
+    for (const p of evict) this.promoted.delete(p);
     if (evict.size > 0) this.log.info('evicting lazy contents', { files: evict.size });
     return evict;
-  }
-
-  private lookupSize(path: string): number {
-    const node = this.lookup(path);
-    return node?.kind === 'file' ? node.content.byteLength : 0;
   }
 
   private retire(image: VfsImage, generation: number, expected: number): void {

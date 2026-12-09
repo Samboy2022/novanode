@@ -1,0 +1,497 @@
+/**
+ * `ProcessManager` (kernel): spawns, tracks, signals, validates and cleans up processes (08, 05
+ * §4.3, §6.2; FR-4; stories S4.2, S4.3, S4.5).
+ *
+ * - PIDs start at 100 (`FIRST_PID`), monotonically increasing, never reused; PID 1 = kernel.
+ * - Status state machine (05 §6.2): `spawning → running → exiting → exited`, `killed`, `crashed`.
+ * - Every worker message is validated with `isWorkerToKernel` and checked against the bound `pid`;
+ *   mismatched `pid`s log `protocol-violation` and terminate the offending worker (08 §8.3, S4.5).
+ * - Crashes record a {@link CrashReport} with the last 200 log entries (FR-14.3, S4.5 AC3).
+ */
+import {
+  FIRST_PID, KERNEL_PID, MAX_PROCESSES, SIGINT_ESCALATE_MS, SIGTERM_GRACE_MS, SNAPSHOT_EXCLUDES,
+} from '../shared/constants';
+import { utf8Encode } from '../shared/encoding';
+import { novaError, systemError } from '../shared/errors';
+import type { CrashReport, Logger } from '../shared/logger';
+import { posix } from '../shared/path';
+import { isWorkerToKernel } from '../shared/protocol.guards';
+import type { ExecTarget, KernelToWorker, NovaErrorJSON, WorkerToKernel } from '../shared/protocol';
+import { encodeSnapshot } from '../vfs/binary-snapshot';
+import { FdTable } from '../vfs/fd-table';
+import type { MemoryVolume, Unsubscribe } from '../vfs/memory-volume';
+import { buildProcessEnv, resolveCommand } from './command-resolver';
+import { createProcessStdio, type KillOptions, type ProcessSignal, type ProcessStdioController, type SpawnedProcess } from './kernel-pipe';
+import { LazyFsServer } from './lazy-fs';
+import type { ProcessControl } from './process-control';
+import {
+  ProcessStdinQueue, buildCrashReport, createInertProcessRecord, createProcessLimitError, hasSpoofedPid, isActiveProcess,
+  openLazyFsChannel, sendStdin, sendStdinEof, type ProcessExitEvent, type ProcessManagerOptions, type ProcessRecord, type ProcessStartEvent,
+  type ProcessStatus, type SpawnOptions,
+} from './process-types';
+import type { SharedVFSController } from './shared-vfs';
+import type { SyncChannelController, SyncHandlers } from './sync-channel';
+import type { VfsBridge } from './vfs-bridge';
+import type { PooledWorker, WorkerPool } from './worker-pool';
+
+export type { ProcessExitEvent, ProcessManagerOptions, ProcessRecord, ProcessStartEvent, ProcessStatus, SpawnOptions };
+
+type EventMap = { 'process-start': ProcessStartEvent; 'process-exit': ProcessExitEvent; 'process-crash': CrashReport };
+
+interface ManagedEntry {
+  record: ProcessRecord;
+  pooled: PooledWorker | null;
+  controlObj: ProcessControl | null;
+  stdio: ProcessStdioController;
+  fds: FdTable;
+  detached: boolean;
+  detachLazy: (() => void) | null;
+  escalationTimer: ReturnType<typeof setTimeout> | null;
+  stdinQueue: ProcessStdinQueue;
+}
+
+const MAX_STORED_CRASH_REPORTS = 50;
+
+/**
+ * Kernel process table, spawner, signal router and worker protocol guardian (08).
+ */
+export class ProcessManager {
+  readonly maxProcesses: number;
+  /** Optional observer hook for diagnostics and batching tests (S4.2 AC5). */
+  onWorkerFrame?: (pid: number, msg: WorkerToKernel) => void;
+
+  private readonly volume: MemoryVolume;
+  private readonly pool: WorkerPool;
+  private readonly rootLogger: Logger;
+  private readonly log: Logger;
+  private readonly bridge: VfsBridge | undefined;
+  private readonly vfsController: SharedVFSController | undefined;
+  private readonly syncChannel: SyncChannelController | undefined;
+  private readonly lazyServer: LazyFsServer;
+  private readonly baseEnv: Record<string, string>;
+  private readonly onReleasePorts: ((pid: number) => void) | undefined;
+  private readonly builtinCommands: ReadonlySet<string>;
+
+  private nextPid = FIRST_PID;
+  /** Spawns that passed the limit check but are still awaiting a worker (counted toward the cap). */
+  private pendingSpawns = 0;
+  private readonly entries = new Map<number, ManagedEntry>();
+  private readonly crashes: CrashReport[] = [];
+  private readonly listeners: { [K in keyof EventMap]: Set<(e: EventMap[K]) => void> } = {
+    'process-start': new Set(),
+    'process-exit': new Set(),
+    'process-crash': new Set(),
+  };
+  private disposed = false;
+
+  constructor(opts: ProcessManagerOptions) {
+    const max = opts.maxProcesses ?? MAX_PROCESSES;
+    if (!Number.isInteger(max) || max < 1) throw new RangeError('maxProcesses must be a positive integer');
+    this.maxProcesses = max;
+    this.volume = opts.volume;
+    this.pool = opts.pool;
+    this.rootLogger = opts.logger;
+    this.log = opts.logger.child('process');
+    this.bridge = opts.bridge;
+    this.vfsController = opts.vfsController;
+    this.syncChannel = opts.syncChannel;
+    this.lazyServer = new LazyFsServer({ volume: opts.volume, logger: opts.logger, controller: opts.vfsController });
+    this.baseEnv = { ...(opts.env ?? {}) };
+    this.onReleasePorts = opts.onReleasePorts;
+    this.builtinCommands = new Set(opts.builtinCommands ?? []);
+  }
+
+  /** Number of currently non-terminal (`spawning` | `running` | `exiting`) processes. */
+  get activeCount(): number {
+    let n = 0;
+    for (const { record } of this.entries.values()) if (isActiveProcess(record.status)) n++;
+    return n;
+  }
+
+  /** Subscribes to `process-start`, `process-exit` or `process-crash`. */
+  on<K extends keyof EventMap>(event: K, listener: (payload: EventMap[K]) => void): Unsubscribe {
+    const set = this.listeners[event];
+    set.add(listener);
+    return () => set.delete(listener);
+  }
+
+  private emit<K extends keyof EventMap>(event: K, payload: EventMap[K]): void {
+    for (const fn of this.listeners[event]) {
+      try {
+        fn(payload);
+      } catch (e) {
+        this.log.error('process listener threw', { event, error: String(e) });
+      }
+    }
+  }
+
+  /** Looks up a process record by PID. */
+  get(pid: number): ProcessRecord | undefined {
+    return this.entries.get(pid)?.record;
+  }
+
+  /** Lists all recorded processes (active and exited). */
+  list(): ProcessRecord[] {
+    return [...this.entries.values()].map((e) => e.record);
+  }
+
+  /** Returns the kernel `FdTable` for an active process, or `undefined` after exit. */
+  fdTable(pid: number): FdTable | undefined {
+    const entry = this.entries.get(pid);
+    return entry && isActiveProcess(entry.record.status) ? entry.fds : undefined;
+  }
+
+  /** Stored worker crash reports (most recent last, FR-14.3, S4.5 AC3). */
+  crashReports(): readonly CrashReport[] {
+    return this.crashes;
+  }
+
+  /** Resolves a command name against the volume using 08 §3 order. */
+  resolveCommand(command: string, opts?: { cwd?: string; env?: Record<string, string>; isShellCaller?: boolean }): ExecTarget | null {
+    const cwd = posix.resolve('/project', opts?.cwd ?? '/project');
+    const env = buildProcessEnv(this.baseEnv, undefined, opts?.env);
+    return resolveCommand(this.volume, command, { cwd, env, isShellCaller: opts?.isShellCaller, builtinCommands: this.builtinCommands });
+  }
+
+  /** SyncChannel handlers owned by `ProcessManager` (`stdin-read-sync`). */
+  createSyncHandlers(): SyncHandlers {
+    return {
+      'stdin-read-sync': (call, { pid }) => {
+        const entry = this.entries.get(pid);
+        return entry && isActiveProcess(entry.record.status) ? entry.stdinQueue.readSync(call.maxBytes) : new Uint8Array(0);
+      },
+    };
+  }
+
+  /**
+   * Spawns a new process (08 §3, FR-4.1). Validates `cwd` (`ENOENT` / `ENOTDIR`) and the active
+   * process cap (`ERR_PROCESS_LIMIT` / `EAGAIN`) before allocating a PID.
+   */
+  async spawn(command: string, args: readonly string[] = [], opts: SpawnOptions = {}): Promise<SpawnedProcess> {
+    if (this.disposed) throw novaError('ERR_INTERNAL', { detail: 'ProcessManager is disposed' });
+    // Reserve the slot synchronously: `pool.acquire()` below awaits, and concurrent spawns must
+    // not all pass the check before any of them is recorded (review fix #1).
+    if (this.activeCount + this.pendingSpawns >= this.maxProcesses) throw createProcessLimitError(this.maxProcesses);
+    this.pendingSpawns++;
+    try {
+      return await this.spawnReserved(command, args, opts);
+    } finally {
+      this.pendingSpawns--;
+    }
+  }
+
+  private async spawnReserved(command: string, args: readonly string[], opts: SpawnOptions): Promise<SpawnedProcess> {
+
+    const ppid = opts.ppid ?? KERNEL_PID;
+    const parent = ppid !== KERNEL_PID ? this.entries.get(ppid)?.record : undefined;
+    const cwd = posix.resolve(parent?.cwd ?? '/project', opts.cwd ?? parent?.cwd ?? '/project');
+    const st = this.volume.stat(cwd, { follow: true });
+    if (st.kind !== 'dir') throw systemError('ENOTDIR', 'spawn', cwd);
+
+    const env = buildProcessEnv(this.baseEnv, parent?.env, opts.env);
+    const resolved = resolveCommand(this.volume, command, { cwd, env, isShellCaller: opts.isShellCaller, builtinCommands: this.builtinCommands });
+
+    const pid = this.nextPid++;
+    const pgid = opts.pgid ?? (opts.newGroup || !parent ? pid : parent.pgid);
+    const isShell = opts.isShell ?? resolved?.kind === 'shell';
+    const persistent = opts.persistent ?? false;
+    const isWorkerThread = opts.isWorkerThread ?? false;
+
+    const stdio = createProcessStdio({
+      pid,
+      onStdinData: (chunk) => this.deliverStdin(pid, chunk),
+      onStdinEof: () => this.deliverStdinEof(pid),
+      onKill: (sig, killOpts) => this.kill(pid, sig, killOpts),
+      onResize: (cols, rows) => this.resize(pid, cols, rows),
+    });
+    const fds = new FdTable(this.volume, { pid, uid: 1000, umask: 0o022, cwd });
+
+    if (resolved === null) {
+      const record = createInertProcessRecord({ pid, ppid, pgid, command, args, cwd, env, isShell, persistent, isWorkerThread });
+      const entry: ManagedEntry = {
+        record, pooled: null, controlObj: null, stdio, fds,
+        detached: opts.detached ?? false, detachLazy: null, escalationTimer: null, stdinQueue: new ProcessStdinQueue(),
+      };
+      this.entries.set(pid, entry);
+      parent?.children.add(pid);
+      queueMicrotask(() => {
+        if (!isActiveProcess(record.status)) return;
+        record.status = 'running';
+        this.emit('process-start', { pid, ppid, pgid, command, args: [...args], cwd });
+        stdio.pushStderr(utf8Encode(`sh: ${command}: command not found\n`));
+        record.status = 'exiting';
+        this.finalizeProcess(entry, 'exited', 127, null);
+      });
+      return stdio.handle;
+    }
+
+    const pooled = await this.pool.acquire();
+    if (opts.terminal && pooled.control) pooled.control.resize(opts.terminal.cols, opts.terminal.rows);
+
+    const record: ProcessRecord = {
+      pid, ppid, pgid, command, args: [...args], cwd, env,
+      status: 'spawning', exitCode: null, signal: null,
+      worker: pooled.worker, startedAt: Date.now(),
+      ports: new Set(), children: new Set(),
+      isShell, persistent, isWorkerThread, control: pooled.controlView,
+    };
+
+    const { lazyWorkerPort, detachLazy } = openLazyFsChannel(this.lazyServer, pid);
+    const entry: ManagedEntry = {
+      record, pooled, controlObj: pooled.control, stdio, fds,
+      detached: opts.detached ?? false, detachLazy, escalationTimer: null,
+      stdinQueue: new ProcessStdinQueue(),
+    };
+    this.entries.set(pid, entry);
+    parent?.children.add(pid);
+
+    this.bridge?.addWorker(pid, pooled.worker);
+    pooled.worker.onmessage = (e: MessageEvent) => this.onWorkerMessage(pid, e.data);
+    pooled.worker.onerror = (e: ErrorEvent) => {
+      e.preventDefault?.();
+      this.handleWorkerCrash(entry, { code: 'ERR_WORKER_CRASHED', message: e.message || 'Uncaught worker error' }, []);
+    };
+
+    const transfer: Transferable[] = [];
+    const execMsg: Extract<KernelToWorker, { type: 'exec' }> = {
+      type: 'exec', pid, ppid, pgid, command: resolved, args: [...args], cwd, env, isShell, persistent, isWorkerThread,
+    };
+    if (opts.terminal) execMsg.terminal = opts.terminal;
+    if (lazyWorkerPort) {
+      execMsg.lazyFsPort = lazyWorkerPort;
+      transfer.push(lazyWorkerPort);
+    }
+    if (!this.vfsController) {
+      const snap = encodeSnapshot(this.volume, { exclude: [...SNAPSHOT_EXCLUDES] });
+      execMsg.snapshot = snap;
+      transfer.push(snap);
+    }
+
+    this.log.info('spawning process', { pid, ppid, pgid, command, target: resolved }, pid);
+    pooled.worker.postMessage(execMsg, transfer);
+    return stdio.handle;
+  }
+
+  /**
+   * Validates and handles one inbound message from the worker bound to `boundPid` (08 §8.3, S4.5).
+   * Never throws across the boundary.
+   */
+  onWorkerMessage(boundPid: number, raw: unknown): void {
+    try {
+      const entry = this.entries.get(boundPid);
+      if (!entry || !isActiveProcess(entry.record.status)) return;
+
+      if (hasSpoofedPid(raw, boundPid)) {
+        this.log.warn(
+          'protocol-violation: worker sent mismatched pid; killing worker',
+          { expectedPid: boundPid, receivedPid: (raw as { pid: number }).pid, type: (raw as { type?: unknown }).type },
+          boundPid,
+        );
+        this.kill(boundPid, 'SIGKILL');
+        return;
+      }
+
+      if (!isWorkerToKernel(raw)) {
+        const rawType = raw !== null && typeof raw === 'object' ? (raw as { type?: unknown }).type : typeof raw;
+        this.log.warn('protocol-violation: invalid worker message dropped', { pid: boundPid, type: rawType }, boundPid);
+        return;
+      }
+
+      if (raw.type === 'ready') {
+        this.log.warn('protocol-violation: unexpected ready from active process dropped', { pid: boundPid }, boundPid);
+        return;
+      }
+
+      this.onWorkerFrame?.(boundPid, raw);
+      this.dispatchValidMessage(entry, raw);
+    } catch (e) {
+      this.log.error('onWorkerMessage boundary caught unexpected error', { pid: boundPid, error: String(e) }, boundPid);
+    }
+  }
+
+  private dispatchValidMessage(entry: ManagedEntry, msg: Exclude<WorkerToKernel, { type: 'ready' }>): void {
+    const { record, stdio } = entry;
+    switch (msg.type) {
+      case 'started':
+        if (record.status === 'spawning') {
+          record.status = 'running';
+          this.emit('process-start', {
+            pid: record.pid, ppid: record.ppid, pgid: record.pgid,
+            command: record.command, args: [...record.args], cwd: record.cwd,
+          });
+        }
+        break;
+      case 'stdout':
+        stdio.pushStdout(msg.data);
+        break;
+      case 'stderr':
+        stdio.pushStderr(msg.data);
+        break;
+      case 'exit':
+        record.status = 'exiting';
+        this.finalizeProcess(entry, 'exited', msg.code, msg.signal ?? null);
+        break;
+      case 'sync-call':
+        if (this.syncChannel) void this.syncChannel.handle(msg);
+        break;
+      case 'vfs-remap-ack':
+        this.bridge?.ackRemap(msg.generation);
+        break;
+      case 'log':
+        this.log.log(msg.level, msg.msg, msg.data, record.pid);
+        break;
+      case 'crash':
+        this.handleWorkerCrash(entry, msg.error, msg.recentModules);
+        break;
+      default:
+        this.log.debug('unhandled worker message in Phase 4', { type: msg.type }, record.pid);
+        break;
+    }
+  }
+
+  /** Sends a signal to `pid` (08 §5, S4.3). */
+  kill(pid: number, signal: ProcessSignal = 'SIGTERM', opts: KillOptions = {}): boolean {
+    const entry = this.entries.get(pid);
+    if (!entry || !isActiveProcess(entry.record.status)) return false;
+
+    if (signal === 'SIGKILL') {
+      this.log.info('killing process with SIGKILL', { pid }, pid);
+      this.finalizeProcess(entry, 'killed', 137, 'SIGKILL');
+      return true;
+    }
+    if (signal === 'SIGWINCH') {
+      this.resize(pid, entry.controlObj?.cols ?? 80, entry.controlObj?.rows ?? 24);
+      return true;
+    }
+    if (signal === 'SIGINT') {
+      entry.controlObj?.interrupt(2);
+      this.syncChannel?.wakePendingSlots();
+      entry.stdinQueue.rejectAll(systemError('EINTR', 'read'));
+    }
+
+    try {
+      entry.record.worker.postMessage({ type: 'signal', signal });
+    } catch {
+      // Worker may already be terminating.
+    }
+
+    const escalateMs =
+      opts.escalateAfterMs ?? (opts.force ? (signal === 'SIGINT' ? SIGINT_ESCALATE_MS : SIGTERM_GRACE_MS) : undefined);
+    if (escalateMs !== undefined && entry.escalationTimer === null) {
+      entry.escalationTimer = setTimeout(() => {
+        entry.escalationTimer = null;
+        if (isActiveProcess(entry.record.status)) {
+          this.log.info('signal timed out; escalating to SIGKILL', { pid, from: signal, afterMs: escalateMs }, pid);
+          this.kill(pid, 'SIGKILL');
+        }
+      }, escalateMs);
+    }
+    return true;
+  }
+
+  /** Sends `signal` to every active process in process group `pgid` (08 §1, P4.T3.4). */
+  killGroup(pgid: number, signal: ProcessSignal = 'SIGINT', opts: KillOptions = {}): number {
+    let count = 0;
+    for (const { record } of this.entries.values()) {
+      if (record.pgid === pgid && isActiveProcess(record.status) && this.kill(record.pid, signal, opts)) count++;
+    }
+    return count;
+  }
+
+  /** Updates terminal dimensions in `ProcessControl` and posts `resize` (`SIGWINCH`, 08 §5). */
+  resize(pid: number, cols: number, rows: number): void {
+    const entry = this.entries.get(pid);
+    if (!entry || !isActiveProcess(entry.record.status)) return;
+    entry.controlObj?.resize(cols, rows);
+    try {
+      entry.record.worker.postMessage({ type: 'resize', cols, rows });
+    } catch {
+      // Ignore.
+    }
+  }
+
+  private deliverStdin(pid: number, chunk: Uint8Array): void {
+    const entry = this.entries.get(pid);
+    if (entry && isActiveProcess(entry.record.status)) sendStdin(entry.record.worker, entry.stdinQueue, entry.controlObj, chunk);
+  }
+
+  private deliverStdinEof(pid: number): void {
+    const entry = this.entries.get(pid);
+    if (entry && isActiveProcess(entry.record.status)) sendStdinEof(entry.record.worker, entry.stdinQueue, entry.controlObj);
+  }
+
+  private handleWorkerCrash(entry: ManagedEntry, rawError: NovaErrorJSON, recentModules: string[]): void {
+    if (!isActiveProcess(entry.record.status)) return;
+    const report = buildCrashReport(
+      entry.record.pid, entry.record.command, rawError, recentModules, this.rootLogger, this.log,
+    );
+    this.crashes.push(report);
+    if (this.crashes.length > MAX_STORED_CRASH_REPORTS) this.crashes.shift();
+    this.emit('process-crash', report);
+    this.finalizeProcess(entry, 'crashed', 1, null);
+  }
+
+  private finalizeProcess(
+    entry: ManagedEntry,
+    terminalStatus: 'exited' | 'killed' | 'crashed',
+    exitCode: number,
+    signal: string | null,
+  ): void {
+    const { record } = entry;
+    if (!isActiveProcess(record.status)) return;
+
+    if (entry.escalationTimer !== null) {
+      clearTimeout(entry.escalationTimer);
+      entry.escalationTimer = null;
+    }
+    record.status = terminalStatus;
+    record.exitCode = exitCode;
+    record.signal = signal;
+
+    if (record.ports.size > 0 || this.onReleasePorts) {
+      record.ports.clear();
+      this.onReleasePorts?.(record.pid);
+    }
+
+    const childKillSignal: ProcessSignal =
+      terminalStatus === 'exited' && (signal === 'SIGINT' || signal === 'SIGTERM' || signal === 'SIGHUP')
+        ? signal
+        : 'SIGKILL';
+    for (const childPid of [...record.children]) {
+      const childEntry = this.entries.get(childPid);
+      if (childEntry && !childEntry.detached && isActiveProcess(childEntry.record.status)) {
+        this.kill(childPid, childKillSignal, { force: true });
+      }
+    }
+
+    entry.fds.closeAll();
+    entry.detachLazy?.();
+    entry.detachLazy = null;
+    this.bridge?.removeWorker(record.pid);
+    entry.stdinQueue.rejectAll(systemError('EINTR', 'read'));
+
+    if (entry.pooled) {
+      this.pool.discard(entry.pooled);
+      entry.pooled = null;
+    }
+
+    entry.stdio.finish(exitCode);
+    const dropped = entry.stdio.droppedBytes();
+    if (dropped.stdout + dropped.stderr + dropped.output > 0) {
+      this.log.debug('unread process output was capped', { ...dropped }, record.pid);
+    }
+    this.log.info('process exited', { status: terminalStatus, code: exitCode, signal }, record.pid);
+    this.emit('process-exit', {
+      pid: record.pid, ppid: record.ppid, command: record.command, code: exitCode, signal, status: terminalStatus,
+    });
+  }
+
+  /** Kills all active processes and disposes the underlying `WorkerPool`. */
+  dispose(): void {
+    this.disposed = true;
+    for (const { record } of this.entries.values()) {
+      if (isActiveProcess(record.status)) this.kill(record.pid, 'SIGKILL');
+    }
+    this.pool.dispose();
+  }
+}

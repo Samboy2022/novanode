@@ -278,3 +278,22 @@ export class VfsImage {
     return probe(this.views, fnv1a32(bytes), bytes);
   }
 }
+
+/**
+ * Least-recently-read eviction plan (07 §3.3, S3.3 AC4). When live data plus `pendingBytes` would
+ * exceed `highRatio` of DATA, picks `candidates` with content (oldest `STAMPS` first) until the
+ * total drops to `targetRatio`.
+ */
+export function planLruEviction(img: VfsImage, candidates: Iterable<string>, pendingBytes: number, highRatio: number, targetRatio: number): Set<string> {
+  const evict = new Set<string>();
+  const capacity = img.views.dataCapacity;
+  let need = img.liveBytes() + pendingBytes;
+  if (need <= capacity * highRatio) return evict;
+  const ordered = [...candidates].filter((p) => img.contentBytes(p) > 0).sort((a, b) => img.stampOf(a) - img.stampOf(b));
+  for (const p of ordered) {
+    if (need <= capacity * targetRatio) break;
+    need -= img.contentBytes(p);
+    evict.add(p);
+  }
+  return evict;
+}

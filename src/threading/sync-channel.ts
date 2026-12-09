@@ -115,6 +115,17 @@ export class SyncChannelController {
     return gen === handle >>> 16 && Atomics.load(this.i32, slotWord(slot, W.HANDLE)) === handle;
   }
 
+  /**
+   * Notifies all currently `PENDING` slots so workers whose `ProcessControl.interruptFlag` was
+   * just raised wake immediately from `Atomics.wait` and observe `EINTR` (S4.3 AC4).
+   */
+  wakePendingSlots(): void {
+    for (let s = 0; s < SLOT_COUNT; s++) {
+      const at = slotWord(s, W.STATUS);
+      if (Atomics.load(this.i32, at) === S.PENDING) Atomics.notify(this.i32, at);
+    }
+  }
+
   /** Handles one `sync-call`. Never throws; stale handles are dropped and logged. */
   async handle(msg: SyncCallMessage): Promise<void> {
     if (!this.isCurrent(msg.handle) || Atomics.load(this.i32, slotWord(msg.handle & 0xffff, W.STATUS)) !== S.PENDING) {

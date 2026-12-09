@@ -19,8 +19,8 @@ export interface SyncChannelClientOptions {
   /** Pool-exhaustion wait before `EAGAIN` (default 5 s). */
   acquireTimeoutMs?: number;
   /**
-   * Polled while waiting on calls without a timeout (`spawn-sync`); returning true abandons the
-   * call (ProcessControl `interruptFlag`, 07 §4.2 step 3).
+   * Polled while waiting on `spawn-sync` / `stdin-read-sync`; returning true abandons the call with
+   * `EINTR` (ProcessControl `interruptFlag`, 07 §4.2 step 3). Other calls are never interrupted.
    */
   interrupted?: () => boolean;
 }
@@ -60,13 +60,16 @@ export class SyncChannelClient {
       this.release(handle);
       throw e;
     }
+    // Only calls that can block indefinitely are interruptible (Ctrl-C during execSync or a
+    // synchronous stdin read). A plain fs call always completes, as in Node.
+    const interrupted = call.kind === 'spawn-sync' || call.kind === 'stdin-read-sync' ? this.opts.interrupted : undefined;
     const parts: Uint8Array[] = [];
     let deadline = timeoutMs > 0 ? performance.now() + timeoutMs : Infinity;
     for (;;) {
       const st = Atomics.load(this.i32, statusAt);
       if (st === S.PENDING || st === S.RESPONDING) {
         const remaining = deadline - performance.now();
-        if (remaining <= 0 || (st === S.PENDING && this.opts.interrupted?.())) {
+        if (remaining <= 0 || (st === S.PENDING && interrupted?.())) {
           // Give the slot back only if the kernel has not started writing (PENDING → IDLE).
           if (Atomics.compareExchange(this.i32, statusAt, S.PENDING, S.IDLE) === S.PENDING) {
             this.release(handle, false);
@@ -75,7 +78,7 @@ export class SyncChannelClient {
           deadline = timeoutMs > 0 ? performance.now() + timeoutMs : Infinity; // kernel is mid-reply: let it finish
           continue;
         }
-        Atomics.wait(this.i32, statusAt, st, Math.min(remaining, this.opts.interrupted ? 50 : remaining));
+        Atomics.wait(this.i32, statusAt, st, Math.min(remaining, interrupted ? 50 : remaining));
         continue;
       }
       const len = this.i32[slotWord(slot, W.LENGTH)]!;
