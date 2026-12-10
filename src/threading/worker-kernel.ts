@@ -12,6 +12,7 @@ import { BuiltinRegistry, registerCoreBuiltins } from '../engine/builtins';
 import type { ScriptEngine } from '../engine/script-engine';
 import { registerNodePolyfills, type PolyfillHost } from '../polyfills';
 import { ChildProcessRegistry } from '../polyfills/node/child_process';
+import { HttpRegistry } from '../polyfills/node/http';
 import { attachProcessIpc, runSimpleShell } from './simple-shell';
 import { WorkerWatcherRegistry } from '../polyfills/node/fs-watch';
 import { NN_BUILD } from '../shared/build-info';
@@ -148,6 +149,8 @@ export class WorkerKernel {
   readonly watchers = new WorkerWatcherRegistry(() => this.syncClient);
   /** This process's children, so `child-*` frames reach their `ChildProcess` (S4.4). */
   readonly children = new ChildProcessRegistry();
+  /** This process's HTTP servers (S7.1). Cleared on each `exec` because the worker is pooled. */
+  readonly http = new HttpRegistry();
 
   constructor(scope: WorkerGlobalScopeLike, opts: WorkerKernelOptions = {}) {
     this.workerId = `w-${nextLocalWorkerSeq++}-${Math.random().toString(36).slice(2, 8)}`;
@@ -294,6 +297,7 @@ export class WorkerKernel {
       this.proc.stdout.rows = msg.terminal.rows;
     }
     if (msg.ipcPort) attachProcessIpc(this.proc, msg.ipcPort);
+    this.http.clear();
     this.post({ type: 'started', pid: msg.pid });
 
     try {
@@ -375,6 +379,7 @@ export class WorkerKernel {
       post: (msg: unknown, transfer?: Transferable[]) => this.post(msg as never, transfer),
       watcherRegistry: this.watchers,
       childRegistry: this.children,
+      httpRegistry: this.http,
     } as PolyfillHost;
     // `fs` needs the filesystem view and, for writes, the blocking channel. Both are attached per
     // `exec` (a pooled worker is reused for the next process), so they are resolved on every access
@@ -417,6 +422,30 @@ export class WorkerKernel {
       case 'fs-events':
         // `fs.watch` change batch for one of this process's watchers (S6.2 AC5).
         this.watchers.dispatch({ watchId: msg.watchId, events: msg.events });
+        break;
+      case 'server-listening':
+        this.http.listening(msg.reqId, msg.port, msg.error);
+        break;
+      case 'http-request':
+        this.http.request(msg);
+        break;
+      case 'loopback-head':
+        this.http.head(msg.reqId, msg.status, msg.statusText, msg.headers);
+        break;
+      case 'loopback-chunk':
+        this.http.chunk(msg.reqId, msg.data);
+        break;
+      case 'loopback-end':
+        this.http.end(msg.reqId, msg.error);
+        break;
+      case 'ws-open':
+        this.http.open(msg, this.pid, (frame) => this.post(frame as WorkerToKernel));
+        break;
+      case 'ws-message':
+        this.http.message(msg.connId, msg.data);
+        break;
+      case 'ws-close':
+        this.http.closeSocket(msg.connId, msg.code, msg.reason);
         break;
       default:
         break;

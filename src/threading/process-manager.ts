@@ -25,6 +25,7 @@ import { buildProcessEnv, resolveCommand } from './command-resolver';
 import { createProcessStdio, type KillOptions, type ProcessSignal, type ProcessStdioController, type SpawnedProcess } from './kernel-pipe';
 import { LazyFsServer } from './lazy-fs';
 import type { WorkerLike } from './worker-pool';
+import { HttpKernel } from '../network/http-kernel';
 import { WatchManager } from './watch-manager';
 import type { ProcessControl } from './process-control';
 import {
@@ -75,6 +76,7 @@ export class ProcessManager {
   private readonly watchManager: WatchManager;
   private readonly baseEnv: Record<string, string>;
   private readonly onReleasePorts: ((pid: number) => void) | undefined;
+  private readonly httpKernel: HttpKernel;
   private readonly builtinCommands: ReadonlySet<string>;
 
   private nextPid = FIRST_PID;
@@ -114,6 +116,29 @@ export class ProcessManager {
     this.baseEnv = { ...(opts.env ?? {}) };
     this.onReleasePorts = opts.onReleasePorts;
     this.builtinCommands = new Set(opts.builtinCommands ?? []);
+    this.httpKernel = new HttpKernel({
+      post: (pid, msg) => this.postTo(this.entries.get(pid)?.record.worker, msg),
+    });
+  }
+
+  /** Virtual ports claimed by guest `listen` (S7.1, 11 §7). */
+  get ports(): HttpKernel['ports'] {
+    return this.httpKernel.ports;
+  }
+
+  /** In-kernel HTTP router, shared with `RequestProxy` (S7.3). */
+  get http(): HttpKernel {
+    return this.httpKernel;
+  }
+
+  /** Appends text to a live process's stderr (the preview URL line, P7.T7). */
+  writeStderr(pid: number, text: string): void {
+    this.entries.get(pid)?.stdio.pushStderr(utf8Encode(text));
+  }
+
+  /** Posts a kernel frame to the worker running `pid`. */
+  postToProcess(pid: number, msg: KernelToWorker): void {
+    this.postTo(this.entries.get(pid)?.record.worker, msg);
   }
 
   /** Number of currently non-terminal (`spawning` | `running` | `exiting`) processes. */
@@ -390,6 +415,7 @@ export class ProcessManager {
       }
 
       this.onWorkerFrame?.(boundPid, raw);
+      if (this.httpKernel.handle(boundPid, raw)) return;
       this.dispatchValidMessage(entry, raw);
     } catch (e) {
       this.log.error('onWorkerMessage boundary caught unexpected error', { pid: boundPid, error: String(e) }, boundPid);
@@ -645,6 +671,7 @@ export class ProcessManager {
     record.exitCode = exitCode;
     record.signal = signal;
 
+    this.httpKernel.releaseAll(record.pid);
     if (record.ports.size > 0 || this.onReleasePorts) {
       record.ports.clear();
       this.onReleasePorts?.(record.pid);

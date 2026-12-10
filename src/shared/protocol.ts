@@ -209,7 +209,11 @@ export type KernelToWorker =
   | { type: 'vfs-invalidate'; prefix: string }
   | { type: 'vfs-remap'; sab: SharedArrayBuffer; generation: number }
   | { type: 'fs-events'; watchId: number; events: Array<{ type: 'change' | 'rename'; path: string }> }
+  | { type: 'server-listening'; reqId: string; port: number; error?: NovaErrorJSON }
   | { type: 'http-request'; reqId: string; port: number; method: string; url: string; headers: [string, string][]; body?: Uint8Array; bodyStream?: boolean }
+  | { type: 'loopback-head'; reqId: string; status: number; statusText: string; headers: [string, string][] }
+  | { type: 'loopback-chunk'; reqId: string; data: Uint8Array }
+  | { type: 'loopback-end'; reqId: string; error?: NovaErrorJSON }
   | { type: 'http-request-chunk'; reqId: string; data: Uint8Array; end: boolean }
   | { type: 'ws-open'; connId: string; port: number; url: string; headers: [string, string][]; protocols: string[] }
   | { type: 'ws-message'; connId: string; data: string | Uint8Array }
@@ -232,7 +236,8 @@ export type WorkerToKernel =
   | { type: 'sync-call'; pid: number; handle: number; call: SyncCall }
   | { type: 'vfs-remap-ack'; pid: number; generation: number }
   | { type: 'async-call'; pid: number; callId: number; call: AsyncCall }
-  | { type: 'server-listen'; pid: number; port: number; host: string; kind: 'http' | 'ws' | 'net' }
+  | { type: 'server-listen'; pid: number; port: number; host: string; kind: 'http' | 'ws' | 'net'; reqId: string }
+  | { type: 'loopback-request'; pid: number; reqId: string; port: number; method: string; url: string; headers: [string, string][]; body?: Uint8Array }
   | { type: 'server-close'; pid: number; port: number }
   | { type: 'http-response-head'; pid: number; reqId: string; status: number; statusText: string; headers: [string, string][] }
   | { type: 'http-response-chunk'; pid: number; reqId: string; data: Uint8Array }
@@ -268,12 +273,14 @@ export type RelayToHost =
   | { type: 'relay-ready'; build: string }
   | { type: 'need-port'; instanceId: string };
 
-/** Host window → relay page. */
-export type HostToRelay = { type: 'attach'; instanceId: string; hostOrigin: string; port: MessagePort };
+/** Host window → relay page. `reload` is the build-hash mismatch path (T11). */
+export type HostToRelay =
+  | { type: 'attach'; instanceId: string; hostOrigin: string; port: MessagePort }
+  | { type: 'reload' };
 
 /** Relay page → Runtime SW. */
 export type RelayToSw =
-  | { type: 'register-instance'; instanceId: string; port: MessagePort }
+  | { type: 'register-instance'; instanceId: string; port: MessagePort; hostOrigin?: string }
   | { type: 'keepalive' };
 
 /** Runtime SW → relay page. */
