@@ -100,16 +100,19 @@ describe('S6.2 fs in a worker', () => {
       "const fs = require('node:fs');",
       "fs.writeFileSync('/project/w.txt', 'v1');",
       "const w = fs.watch('/project/w.txt');",
-      "w.on('change', () => { console.log('changed'); process.exit(0); });",
+      "w.on('change', (ev, f) => { console.log('changed', ev, f); process.exit(0); });",
+      "w.on('rename', (ev, f) => { console.log('renamed', ev, f); process.exit(0); });",
       "console.log('watching');",
       // Keep the loop alive; the kernel writes shortly after.
       "setTimeout(() => { console.log('timeout'); process.exit(2); }, 5000);",
     ].join('\n');
     const node = await k.pm.spawn('node', ['-e', code]);
     const handle = node;
-    // Wait until the watch is registered, then change the file from the kernel side.
-    await new Promise((r) => setTimeout(r, 300));
+    // Wait until the kernel actually holds the watch, then change the file from the kernel side.
+    for (let i = 0; i < 100 && k.pm.watchCount(node.pid) === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(k.pm.watchCount(node.pid), 'kernel did not register the watch').toBeGreaterThan(0);
     k.volume.apply({ op: 'write', path: '/project/w.txt', data: new TextEncoder().encode('v2') });
+    await new Promise((r) => setTimeout(r, 100));
     const text = await handle.output.text();
     expect(text).toContain('watching');
     expect(text).toContain('changed');

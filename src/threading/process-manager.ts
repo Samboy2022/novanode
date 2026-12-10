@@ -150,6 +150,11 @@ export class ProcessManager {
     return [...this.entries.values()].map((e) => e.record);
   }
 
+  /** Live `fs.watch` count for a process (diagnostics, S6.2 AC5). */
+  watchCount(pid: number): number {
+    return this.watchManager.countFor(pid);
+  }
+
   /** Returns the kernel `FdTable` for an active process, or `undefined` after exit. */
   fdTable(pid: number): FdTable | undefined {
     const entry = this.entries.get(pid);
