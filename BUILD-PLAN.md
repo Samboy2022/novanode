@@ -69,13 +69,32 @@ Copy this checklist into §18 as a single line `Phase N ritual done: R1–R9 ✅
 A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 - [ ] Acceptance criteria written **first** as automated tests in the file paths named by the story, named `describe('S<x.y> …')`.
 - [ ] Code implemented; files < 500 lines; TSDoc on every exported symbol; no default exports; errors via `src/shared/errors.ts` factories; logging via `logger.child('<area>')`, no `console.log` in library code.
-- [ ] Tests green in **Chromium and Firefox** (and **WebKit** when the story mentions degraded mode).
+- [ ] Tests green in **Chromium and Firefox** (and **WebKit** when the story mentions degraded mode). See §0.4a for the locally-verifiable substitute while the Firefox-on-macOS blocker (§19) is open.
 - [ ] `npm run lint` (incl. `eslint-plugin-boundaries`, `no-new-func` on kernel dirs) and `npm run typecheck` clean.
 - [ ] Bundle size within NFR-8 (`npm run size`): SDK ≤ 120 KB gz, `__worker__.js` ≤ 900 KB gz, SW ≤ 20 KB gz.
 - [ ] Diagnostics/log lines added for the new subsystem behaviour.
 - [ ] Docs/specs updated if a public API, name, message or behaviour changed.
 - [ ] If `protocol.ts` changed: `npm run gen:guards` run and `src/shared/protocol.guards.ts` committed.
 - [ ] Committed on a feature branch with a message referencing the story id (e.g. `feat(vfs): S2.2 apply/applyBatch`).
+
+#### 0.4a Firefox evidence rule (owner decision, 2026-12-10)
+
+Firefox cannot be launched on the development machine (macOS 27 / Darwin 27: the Playwright Firefox 159
+bundle exits with `Could not find profile folder`; reinstalling, ad-hoc re-signing, disabling the content
+sandbox and hand-written profiles all fail — §19). Because that is an **environment** defect and not a
+code defect, a task may reach ✅ on this condition instead of a Firefox run:
+
+- [ ] `npm test` green, **and**
+- [ ] `npm run test:browser` green in the engines this machine can run — i.e.
+      `NN_BROWSERS=chromium,webkit npm run test:browser` — with the Chromium **full-mode** project
+      (isolation headers) and the WebKit **degraded** project both green, **and**
+- [ ] a line in that task's Status noting `Firefox: deferred → CI (§19)`, **and**
+- [ ] the Firefox debt item in §19 naming the task ids that owe a Firefox confirmation.
+
+`CI` is not a substitute for the Chromium/WebKit evidence above — it supplements it once Actions runs
+again (2026-12-10: the repo was made public to restore free Actions minutes). When Firefox finally runs
+in CI, the debt item is closed and the phase statuses need no change: ✅ was granted on local evidence.
+Nothing else in §0.4 is relaxed.
 
 ### 0.5 Working conventions
 - Work milestones strictly in order **M0 → M7** (00-README "Quick start"). Within a phase, follow task order — it respects story dependencies.
@@ -108,11 +127,11 @@ A task is ✅ only when **all** of the following hold (from 04 §0 + CLAUDE.md):
 | Phase | Name | Milestone | Stories | Status | Started | Finished |
 |---|---|---|---|---|---|---|
 | 0 | Kickoff, repo & decisions | pre-M0 | — (gap tasks) | ✅ | 2026-12-08 | 2026-12-08 |
-| 1 | Platform foundation & tooling | M0 | S1.1–S1.5 | 🟨 (all merged; CI/Firefox blocked §19) | 2026-12-08 | |
-| 2 | MemoryVolume (VFS core) | M1 | S2.1–S2.5 | 🟨 (all merged; CI/Firefox blocked §19) | 2026-12-08 | |
-| 3 | SharedVFS, SyncChannel, LazyFs | M1 | S3.1–S3.5 | 🟨 (all implemented; CI/Firefox blocked §19) | 2026-12-09 | |
-| 4 | Process manager & worker protocol | M2 | S4.1, S4.2, S4.3, S4.5 | 🟨 (all implemented; CI/Firefox blocked §19) | 2026-12-09 | |
-| 5 | Script engine | M2 | S5.1–S5.6 | 🟨 | 2026-12-09 | |
+| 1 | Platform foundation & tooling | M0 | S1.1–S1.5 | ✅ | 2026-12-08 | 2026-12-10 |
+| 2 | MemoryVolume (VFS core) | M1 | S2.1–S2.5 | ✅ | 2026-12-08 | 2026-12-10 |
+| 3 | SharedVFS, SyncChannel, LazyFs | M1 | S3.1–S3.5 | ✅ | 2026-12-09 | 2026-12-10 |
+| 4 | Process manager & worker protocol | M2 | S4.1, S4.2, S4.3, S4.5 | ✅ | 2026-12-09 | 2026-12-10 |
+| 5 | Script engine | M2 | S5.1–S5.6 | ✅ | 2026-12-09 | 2026-12-10 |
 | 6 | Core Node polyfills + child_process | M2 | S6.1–S6.6, S4.4 | ⬜ | | |
 | 7 | Virtual networking, SW & Runtime SDK boot | M3 | S7.1, S7.2, S7.3, S7.5, S7.6, S11.1 | ⬜ | | |
 | 8 | Package manager core | M4 | S8.1–S8.5 | ⬜ | | |
