@@ -8,7 +8,9 @@
  */
 import { IdbTransformStore, TransformCache } from '../engine/transform-cache';
 import { runNode } from '../engine/node-runtime';
+import { BuiltinRegistry, registerCoreBuiltins } from '../engine/builtins';
 import type { ScriptEngine } from '../engine/script-engine';
+import { registerNodePolyfills, type PolyfillHost } from '../polyfills';
 import { NN_BUILD } from '../shared/build-info';
 import { NODE_EXEC_PATH } from '../shared/constants';
 import { utf8Decode, utf8Encode } from '../shared/encoding';
@@ -46,6 +48,25 @@ export const SIGNAL_EXIT_CODES: Readonly<Record<MessageSignal, number | null>> =
   SIGTERM: 143,
   SIGTSTP: null,
   SIGCONT: null,
+};
+
+/** Fallback `Buffer` used only if the scope has none yet (the real one comes from `node:buffer`). */
+const BufferShim = {
+  from: (input: string | ArrayBuffer | ArrayLike<number>): Uint8Array =>
+    typeof input === 'string' ? utf8Encode(input) : input instanceof ArrayBuffer ? new Uint8Array(input.slice(0)) : Uint8Array.from(input as ArrayLike<number>),
+  alloc: (size: number): Uint8Array => new Uint8Array(size),
+  isBuffer: (v: unknown): v is Uint8Array => v instanceof Uint8Array,
+  concat: (list: readonly Uint8Array[]): Uint8Array => {
+    const len = list.reduce((n, b) => n + b.byteLength, 0);
+    const out = new Uint8Array(len);
+    let at = 0;
+    for (const b of list) {
+      out.set(b, at);
+      at += b.byteLength;
+    }
+    return out;
+  },
+  byteLength: (input: string | Uint8Array): number => (typeof input === 'string' ? utf8Encode(input).byteLength : input.byteLength),
 };
 
 let nextLocalWorkerSeq = 1;
@@ -113,6 +134,10 @@ export class WorkerKernel {
   private readonly fetchHook: FetchHook = {};
   /** Script engine of the running `node` process (Phase 5). */
   engine: ScriptEngine | undefined;
+  /** Phase 6 builtin registry, built once per worker and reused across processes. */
+  private builtins: BuiltinRegistry | undefined;
+  /** Boot problems recorded before the kernel can post them (diagnostics, 08 §9). */
+  private readonly earlyBootWarnings: string[] = [];
 
   constructor(scope: WorkerGlobalScopeLike, opts: WorkerKernelOptions = {}) {
     this.workerId = `w-${nextLocalWorkerSeq++}-${Math.random().toString(36).slice(2, 8)}`;
@@ -195,6 +220,16 @@ export class WorkerKernel {
     void posix.normalize('/project');
     void utf8Decode(utf8Encode(''));
     void BufferPlaceholder.alloc(0);
+    // Phase 6 P0 polyfills are global state (`process.nextTick`, `console`, `Buffer`), so they must
+    // exist before the first guest line runs — and per 08 §2 the cost belongs here, in pool warm-up,
+    // not in the spawn path. A failure here must never stop `ready` from being posted (the worker
+    // would hang forever and the spawn would time out), so it is logged and the boot continues with
+    // whatever did install.
+    try {
+      this.polyfills();
+    } catch (err) {
+      this.earlyBootWarnings.push(`polyfill warm-up failed: ${String(err)}`);
+    }
   }
 
   private attachVfsOnExec(msg: Extract<KernelToWorker, { type: 'exec' }>): void {
@@ -227,6 +262,10 @@ export class WorkerKernel {
   private async runProcess(msg: Extract<KernelToWorker, { type: 'exec' }>): Promise<void> {
     this.pid = msg.pid;
     this.batcher.setPid(msg.pid);
+    // Boot diagnostics collected before a pid existed can only be posted now (08 §9 `log` carries a pid).
+    while (this.earlyBootWarnings.length > 0) {
+      this.post({ type: 'log', pid: msg.pid, level: 'warn', msg: this.earlyBootWarnings.shift()! });
+    }
     this.attachVfsOnExec(msg);
     const argv =
       msg.command.kind === 'node' && msg.command.entry === 'node'
@@ -279,6 +318,7 @@ export class WorkerKernel {
         scope: this.scope,
         proc: this.proc,
         fs: vfs,
+        builtins: this.polyfills(),
         stdout: (t) => this.batcher.write('stdout', t),
         stderr: (t) => this.batcher.write('stderr', t),
         finish: (code) => this.finishProcess(code),
@@ -295,8 +335,29 @@ export class WorkerKernel {
     );
   }
 
-  private dispatch(msg: Exclude<KernelToWorker, { type: 'init' | 'exec' }>): void {
-    if (msg.type === 'vfs-sync') this.engine?.resolver.invalidate(msg.paths);
+  /**
+   * The builtin registry for this worker (Phase 6): the Phase 5 core builtins plus every Node
+   * polyfill that has landed. Built once and cached so `require` identity is stable across the
+   * processes this single-use worker runs (08 §2 warm pool).
+   */
+  private polyfills(): BuiltinRegistry {
+    if (this.builtins) return this.builtins;
+    const registry = registerCoreBuiltins(new BuiltinRegistry(), {
+      process: this.proc,
+      cwd: () => this.proc.cwd(),
+      global: this.scope,
+      buffer: (this.scope.Buffer ?? BufferShim) as never,
+    });
+    this.builtins = registerNodePolyfills(registry, {
+      process: this.proc as unknown as PolyfillHost['process'],
+      cwd: () => this.proc.cwd(),
+      scope: this.scope,
+      registry,
+    });
+    return this.builtins;
+  }
+
+  private dispatch(msg: Exclude<KernelToWorker, { type: 'init' | 'exec' }>): void {    if (msg.type === 'vfs-sync') this.engine?.resolver.invalidate(msg.paths);
     else if (msg.type === 'vfs-invalidate') this.engine?.resolver.invalidate(msg.prefix);
     if (this.vfs?.onKernelMessage(msg)) return;
     switch (msg.type) {
