@@ -42,7 +42,7 @@ export function nativeHintFor(pkg: string): string {
 /** A stub member: calling it throws the loud error; reading it is allowed. */
 function unsupportedFn(api: string, hint?: string): (...args: unknown[]) => never {
   return () => {
-    throw novaError('ERR_NOT_SUPPORTED_IN_BROWSER', hint === undefined ? { api } : { api, hint });
+    throw novaError('ERR_NOT_SUPPORTED_IN_BROWSER', hint === undefined ? { api } : { api, hint }, { details: { api } });
   };
 }
 
@@ -55,7 +55,7 @@ function unsupportedFn(api: string, hint?: string): (...args: unknown[]) => neve
  */
 export function createUnsupportedModule(name: string, members: readonly string[], hint?: string): Record<string, unknown> {
   const out: Record<string, unknown> = { default: {} };
-  for (const member of members) out[member] = unsupportedFn(`node:${name} ${member}()`, hint);
+  for (const member of members) out[member] = unsupportedFn(`${name}.${member}`, hint);
   return out;
 }
 
@@ -68,6 +68,9 @@ export const UNSUPPORTED_MODULES: Readonly<Record<string, readonly string[]>> = 
   dgram: ['createSocket', 'Socket'],
   trace_events: ['createTracing', 'getEnabledCategories'],
   http2: ['createServer', 'createSecureServer', 'connect', 'Http2ServerRequest', 'Http2ServerResponse'],
+  // `tls` is a P2 stub until certificates have somewhere to go (10 §2). `createServer` does not
+  // silently become `net` — that would accept connections the guest thinks are encrypted.
+  tls: ['createServer', 'connect', 'TLSSocket', 'Server'],
   repl: ['start', 'startMultiple'],
   worker_threads: [],
 };
@@ -77,6 +80,7 @@ const MODULE_HINTS: Readonly<Record<string, string>> = {
   cluster: 'there is one browser tab; use worker_threads or child_process for concurrency',
   dgram: 'UDP sockets do not exist in a browser; use fetch, WebSocket or WebRTC',
   http2: 'browsers only speak HTTP/1.1 through fetch and WebSocket',
+  tls: 'the preview origin is already HTTPS; guest TLS certificates are not terminated here',
   inspector: 'use the browser developer tools instead',
   trace_events: 'use performance.mark()/measure() and the Performance panel',
   repl: 'run a script file, or start the NovaNode shell',
@@ -95,6 +99,20 @@ export function moduleHintFor(name: string): string | undefined {
  */
 export function unimplementedBuiltinError(name: string): Error {
   return novaError('ERR_NOT_SUPPORTED', { api: `node:${name}` });
+}
+
+/**
+ * Package name for a `.node` path: the `node_modules` folder when there is one, otherwise the
+ * file name without the extension (`…/node_modules/sharp/build/Release/sharp.node` → `sharp`).
+ */
+export function addonPackageName(file: string): string {
+  const parts = file.split('/');
+  const at = parts.lastIndexOf('node_modules');
+  const scoped = at >= 0 ? parts[at + 1] : undefined;
+  if (scoped?.startsWith('@') && parts[at + 2]) return `${scoped}/${parts[at + 2]}`;
+  if (scoped) return scoped;
+  const base = parts[parts.length - 1] ?? file;
+  return base.replace(/\.node$/, '');
 }
 
 /** The error for a native addon (`.node`), with the shared hint table applied. */

@@ -12,6 +12,7 @@ import { BuiltinRegistry, registerCoreBuiltins } from '../engine/builtins';
 import type { ScriptEngine } from '../engine/script-engine';
 import { registerNodePolyfills, type PolyfillHost } from '../polyfills';
 import { ChildProcessRegistry } from '../polyfills/node/child_process';
+import { attachProcessIpc, runSimpleShell } from './simple-shell';
 import { WorkerWatcherRegistry } from '../polyfills/node/fs-watch';
 import { NN_BUILD } from '../shared/build-info';
 import { NODE_EXEC_PATH } from '../shared/constants';
@@ -292,6 +293,7 @@ export class WorkerKernel {
       this.proc.stdout.columns = msg.terminal.cols;
       this.proc.stdout.rows = msg.terminal.rows;
     }
+    if (msg.ipcPort) attachProcessIpc(this.proc, msg.ipcPort);
     this.post({ type: 'started', pid: msg.pid });
 
     try {
@@ -305,7 +307,15 @@ export class WorkerKernel {
         await this.runNodeTarget(entry === 'node' ? msg.args : [entry, ...msg.args], msg.persistent);
         return;
       }
-      // Phase 9 (ShellInterpreter / npm CLI) wires in here.
+      // `sh -c <simple command>` is what `exec` / `execSync` spawn (08 §6). The full shell is Phase 9.
+      if (kind === 'shell') {
+        await runSimpleShell(msg.args, msg.persistent, {
+          writeStderr: (text) => this.batcher.write('stderr', text),
+          finish: (code) => this.finishProcess(code),
+          runNode: (nodeArgs, persistent) => this.runNodeTarget(nodeArgs, persistent),
+        });
+        return;
+      }
       this.batcher.write('stderr', `novanode: ${kind} execution ('${entry}') is not available yet\n`);
       this.finishProcess(1);
     } catch (err) {
@@ -393,7 +403,7 @@ export class WorkerKernel {
         this.handleSignal(msg.signal);
         break;
       case 'child-spawned':
-        this.children.spawned(msg.reqId, msg.childPid);
+        this.children.spawned(msg.reqId, msg.childPid, msg.ipcPort);
         break;
       case 'child-stdout':
         this.children.output(msg.childPid, 'stdout', msg.data);

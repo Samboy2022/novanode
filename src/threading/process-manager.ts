@@ -206,7 +206,9 @@ export class ProcessManager {
         // child that fills the other's pipe buffer.
         const [out, err] = await Promise.all([drain(spawned.stdout), drain(spawned.stderr)]);
         const code = await spawned.exit;
-        return { code, stdout: out, stderr: err };
+        // The reply is JSON (07 §4). A `Uint8Array` would stringify as `{"0":..}` and come back
+        // empty, so the bytes travel as a number array.
+        return { code, stdout: [...out], stderr: [...err] };
       },
       'stdin-read-sync': (call, { pid }) => {
         const entry = this.entries.get(pid);
@@ -287,6 +289,7 @@ export class ProcessManager {
     const fds = new FdTable(this.volume, { pid, uid: 1000, umask: 0o022, cwd });
 
     if (resolved === null) {
+      opts.ipcPort?.close();
       const record = createInertProcessRecord({ pid, ppid, pgid, command, args, cwd, env, isShell, persistent, isWorkerThread });
       const entry: ManagedEntry = {
         record, pooled: null, controlObj: null, stdio, fds,
@@ -337,6 +340,10 @@ export class ProcessManager {
       type: 'exec', pid, ppid, pgid, command: resolved, args: [...args], cwd, env, isShell, persistent, isWorkerThread,
     };
     if (opts.terminal) execMsg.terminal = opts.terminal;
+    if (opts.ipcPort) {
+      execMsg.ipcPort = opts.ipcPort;
+      transfer.push(opts.ipcPort);
+    }
     if (lazyWorkerPort) {
       execMsg.lazyFsPort = lazyWorkerPort;
       transfer.push(lazyWorkerPort);
@@ -538,6 +545,14 @@ export class ProcessManager {
       this.postTo(parent?.record.worker, { type: 'child-spawned', reqId, error: errorToJSON(novaError('ERR_INTERNAL', { detail: `parent process ${parentPid} is not running` })) });
       return;
     }
+    // `fork` (08 §6): one MessageChannel, child end on `exec`, parent end on `child-spawned`.
+    let childPort: MessagePort | undefined;
+    let parentPort: MessagePort | undefined;
+    if (opts.ipc) {
+      const channel = new MessageChannel();
+      childPort = channel.port1;
+      parentPort = channel.port2;
+    }
     let childPid: number;
     try {
       const spawned = await this.spawn(command, args, {
@@ -546,54 +561,68 @@ export class ProcessManager {
         ...(opts.env === undefined ? {} : { env: opts.env }),
         ...(opts.detached === undefined ? {} : { detached: opts.detached }),
         ...(opts.shell === undefined ? {} : { isShell: opts.shell }),
+        ...(childPort ? { ipcPort: childPort } : {}),
       });
       childPid = spawned.pid;
       this.childParents.set(childPid, { parentPid, reqId, detached: opts.detached ?? false });
-      this.postTo(parent.record.worker, { type: 'child-spawned', reqId, childPid });
+      this.postTo(
+        parent.record.worker,
+        parentPort ? { type: 'child-spawned', reqId, childPid, ipcPort: parentPort } : { type: 'child-spawned', reqId, childPid },
+        parentPort ? [parentPort] : undefined,
+      );
 
       const mode = opts.stdio ?? 'pipe';
       const reader = spawned.stdout.getReader();
       const errReader = spawned.stderr.getReader();
-      const pump = (
+      const forward = async (
         r: ReadableStreamDefaultReader<Uint8Array>,
         onChunk: (chunk: Uint8Array) => void,
-      ): void => {
-        void (async () => {
-          for (;;) {
-            const { done, value } = await r.read();
-            if (done) return;
-            onChunk(value);
-          }
-        })();
+      ): Promise<void> => {
+        for (;;) {
+          const { done, value } = await r.read();
+          if (done) return;
+          onChunk(value);
+        }
       };
+      // `child-exit` waits until both pipes have been forwarded. Otherwise a fast child can exit
+      // before its last stdout chunk is posted, and `exec`'s callback observes an empty buffer.
+      let drained: Promise<void>;
       if (mode === 'pipe') {
-        pump(reader, (chunk) => this.postTo(parent.record.worker, { type: 'child-stdout', childPid, data: chunk }));
-        pump(errReader, (chunk) => this.postTo(parent.record.worker, { type: 'child-stderr', childPid, data: chunk }));
+        drained = Promise.all([
+          forward(reader, (chunk) => this.postTo(parent.record.worker, { type: 'child-stdout', childPid, data: chunk })),
+          forward(errReader, (chunk) => this.postTo(parent.record.worker, { type: 'child-stderr', childPid, data: chunk })),
+        ]).then(() => undefined);
       } else if (mode === 'inherit') {
-        // Forward straight to the parent's own stdio so interleaving with parent output is exact.
-        pump(reader, (chunk) => parent.stdio.pushStdout(chunk));
-        pump(errReader, (chunk) => parent.stdio.pushStderr(chunk));
+        drained = Promise.all([
+          forward(reader, (chunk) => parent.stdio.pushStdout(chunk)),
+          forward(errReader, (chunk) => parent.stdio.pushStderr(chunk)),
+        ]).then(() => undefined);
       } else {
         routerCancel(reader);
         routerCancel(errReader);
+        drained = Promise.resolve();
       }
 
-      void spawned.exit.then((code) => {
-        const info = this.childParents.get(childPid);
+      void (async () => {
+        const code = await spawned.exit;
+        await drained;
         this.childParents.delete(childPid);
-        if (info?.detached) return; // a detached child's exit still notifies, but the parent may be gone
+        // A detached child still reports exit while the parent is alive; `postTo` ignores a parent
+        // that has already gone.
         this.postTo(parent.record.worker, { type: 'child-exit', childPid, code: code ?? null, signal: null });
-      });
+      })();
     } catch (err) {
+      childPort?.close();
+      parentPort?.close();
       this.postTo(parent.record.worker, { type: 'child-spawned', reqId, error: errorToJSON(err) });
     }
   }
 
   /** Posts to a worker, swallowing "already terminated" so exit paths stay simple. */
-  private postTo(worker: WorkerLike | undefined, msg: KernelToWorker): void {
+  private postTo(worker: WorkerLike | undefined, msg: KernelToWorker, transfer?: Transferable[]): void {
     if (!worker) return;
     try {
-      worker.postMessage(msg);
+      worker.postMessage(msg, transfer);
     } catch {
       // The process is gone; nothing to tell it.
     }

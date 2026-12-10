@@ -219,11 +219,32 @@ export function createAsyncHooks(): Record<string, unknown> {
     run<R>(store: T, callback: (...args: unknown[]) => R, ...args: unknown[]): R {
       const prev = this.store;
       this.store = store;
+      let result: R;
       try {
-        return callback(...args);
-      } finally {
+        result = callback(...args);
+      } catch (err) {
         this.store = prev;
+        throw err;
       }
+      // An async callback returns a promise before its continuations run. Leave the store in place
+      // until that promise settles so `await` inside `run()` still sees it (10 §2). Concurrent
+      // overlapping `run()` calls share this one slot; that is the documented limit without
+      // `async_hooks` promise tracking.
+      const thenable = result as R & { then?: (ok: (v: R) => unknown, err: (e: unknown) => unknown) => unknown };
+      if (result !== null && typeof result === 'object' && typeof thenable.then === 'function') {
+        return thenable.then(
+          (value) => {
+            this.store = prev;
+            return value;
+          },
+          (err: unknown) => {
+            this.store = prev;
+            throw err;
+          },
+        ) as R;
+      }
+      this.store = prev;
+      return result;
     }
 
     /** Restores the store for the duration of `callback` (the promise-propagation primitive). */

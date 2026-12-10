@@ -104,12 +104,22 @@ export function createStreamBuiltins(): StreamBuiltins {
     addAbortSignal: source.addAbortSignal,
     getDefaultHighWaterMark: (objectMode = false) => (objectMode ? 16 : 16 * 1024),
     setDefaultHighWaterMark: () => undefined,
+    compose: (...streams: StreamLike[]) => composeStreams(streams),
     ReadableStream: globalThis.ReadableStream,
     WritableStream: globalThis.WritableStream,
     TransformStream: globalThis.TransformStream,
     /** Node 22 exposes the zlib transforms on `stream` only via `require('node:zlib')`. */
     _nnTransformVia: transformVia,
   };
+
+  // Node 22: `Readable.fromWeb` / `Readable.toWeb` bridge Web Streams (S6.4 AC2).
+  const readableCtor = Readable as ReadableStreamCtor & {
+    fromWeb?: (stream: ReadableStream<Uint8Array>, opts?: { objectMode?: boolean }) => StreamLike;
+    toWeb?: (stream: StreamLike) => ReadableStream<Uint8Array>;
+  };
+  readableCtor.fromWeb = (webStream, opts) => fromWeb(Readable, webStream, opts);
+  readableCtor.toWeb = (nodeStream) => toWeb(nodeStream);
+  streamModule.Readable = readableCtor;
 
   const web = {
     ReadableStream: globalThis.ReadableStream,
@@ -167,6 +177,78 @@ function createStreamConsumers(): Record<string, unknown> {
     blob: async (stream: unknown) => new Blob([(await consumeAll(stream)) as unknown as BlobPart]),
     json: async (stream: unknown) => JSON.parse(new TextDecoder().decode(await consumeAll(stream))),
   };
+}
+
+/** `Readable.fromWeb`: pull from a browser `ReadableStream` with the reader's backpressure. */
+function fromWeb(
+  Readable: ReadableStreamCtor,
+  webStream: ReadableStream<Uint8Array>,
+  opts?: { objectMode?: boolean },
+): StreamLike {
+  const reader = webStream.getReader();
+  let pending = false;
+  return new Readable({
+    objectMode: opts?.objectMode ?? false,
+    read(this: { push(chunk: unknown): boolean; destroy(err?: Error): void }) {
+      if (pending) return;
+      pending = true;
+      void reader.read().then(
+        ({ done, value }) => {
+          pending = false;
+          if (done) {
+            this.push(null);
+            return;
+          }
+          const chunk = value instanceof Uint8Array ? value : new Uint8Array(value as ArrayBuffer);
+          this.push(chunk);
+        },
+        (err: Error) => this.destroy(err),
+      );
+    },
+  });
+}
+
+/** `Readable.toWeb`: a browser `ReadableStream` that pauses the Node stream when the queue fills. */
+function toWeb(nodeStream: StreamLike): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      nodeStream.on('data', (chunk: unknown) => {
+        const bytes = typeof chunk === 'string' ? encoder.encode(chunk) : (chunk as Uint8Array);
+        controller.enqueue(bytes);
+        if (controller.desiredSize !== null && controller.desiredSize <= 0) {
+          const pause = nodeStream.pause as (() => void) | undefined;
+          pause?.();
+        }
+      });
+      nodeStream.on('end', () => controller.close());
+      nodeStream.on('error', (err: unknown) => controller.error(err));
+    },
+    pull() {
+      const resume = nodeStream.resume as (() => void) | undefined;
+      resume?.();
+    },
+    cancel() {
+      nodeStream.destroy();
+    },
+  });
+}
+
+/**
+ * `stream.compose`: pipe the streams in order and return the last one.
+ * `pipeline(compose(a, b), dest)` then reads the end of the chain (Node 22).
+ */
+function composeStreams(streams: StreamLike[]): StreamLike {
+  const first = streams[0];
+  if (!first) {
+    throw new TypeError('The "streams" argument must contain at least one stream');
+  }
+  for (let i = 0; i < streams.length - 1; i++) {
+    const current = streams[i];
+    const next = streams[i + 1];
+    if (current && next) current.pipe(next);
+  }
+  return streams[streams.length - 1] ?? first;
 }
 
 async function consumeAll(stream: unknown): Promise<Uint8Array> {

@@ -84,6 +84,29 @@ describe('S5.4 TypeScriptStripper', () => {
     expect(() => compileSource('/project/d.ts', '@dec class A {}', 0, 'esm', {})).toThrow(/esbuild-wasm fallback/);
   });
 
+  it('AC9: `.catch(handler)` is a call, not a catch clause — including typed arrow handlers', () => {
+    // Regression: the stripper treated any paren after `catch` as a catch-clause parameter list, so
+    // `p.catch((e: Error) => …)` failed with "Unexpected token in parameters". `.catch()` is
+    // extremely common, so this broke ordinary packages.
+    const cases: Array<[string, string]> = [
+      ['iife catch', "(async () => { a(); })().catch((e) => { b(e); });"],
+      ['typed handler', 'p.catch((e: Error) => { b(e.message); });'],
+      ['chained', 'p.catch(h1).catch((e: unknown) => { g(e); });'],
+      // A real catch clause must still be handled as one.
+      ['clause', 'try { f(); } catch (e) { b(e); }'],
+      ['optional binding', 'try { f(); } catch { g(); }'],
+    ];
+    for (const [name, src] of cases) {
+      const out = stripTypeScript(src, {});
+      // Whatever the shape, the result must parse as JavaScript and keep the line count.
+      expect(() => parseModule(out), name).not.toThrow();
+      expect(out.split('\n').length, name).toBe(src.split('\n').length);
+    }
+
+    // The typed handler's annotation is blanked, the handler body is untouched.
+    expect(stripTypeScript('p.catch((e: Error) => { b(e); });', {})).toBe('p.catch((e       ) => { b(e); });');
+  });
+
   it('perf spot-check (09 §8): strips a 1,000-line file quickly', () => {
     const chunk = read('annotations.ts') + read('classes.ts');
     let big = '';

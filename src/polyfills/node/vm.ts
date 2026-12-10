@@ -42,10 +42,11 @@ export function createVmBuiltins(): VmBuiltins {
 
   /** Compiles `code` and returns the function, with the globals the caller asked for. */
   const compile = (code: string, filename: string, context?: Record<string, unknown>): (...a: unknown[]) => unknown => {
-    const source = `${code}\n//# sourceURL=${filename}`;
-    // `new Function` keeps the source name for stack traces; the sandbox keys become parameters.
+    // `new Function` does not yield a completion value the way `eval` does. `eval` does, which is
+    // what `vm.runInNewContext('1+1')` has to return. The sandbox keys are parameters so the code
+    // can read them by name; this is not a security boundary (10 §2).
     const keys = context ? Object.keys(context) : [];
-    const factory = new Function(...keys, `"use strict";\n${source}`);
+    const factory = new Function(...keys, `"use strict";\nreturn eval(${JSON.stringify(`${code}\n//# sourceURL=${filename}`)});`);
     const asFn = factory as unknown as (...a: unknown[]) => unknown;
     return context ? (...args: unknown[]) => asFn(...keys.map((k) => context[k]), ...args) : asFn;
   };

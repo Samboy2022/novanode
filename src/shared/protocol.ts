@@ -216,7 +216,7 @@ export type KernelToWorker =
   | { type: 'ws-close'; connId: string; code: number; reason: string }
   | { type: 'child-stdout' | 'child-stderr'; childPid: number; data: Uint8Array }
   | { type: 'child-exit'; childPid: number; code: number | null; signal: string | null }
-  | { type: 'child-spawned'; reqId: string; childPid?: number; error?: NovaErrorJSON }
+  | { type: 'child-spawned'; reqId: string; childPid?: number; error?: NovaErrorJSON; ipcPort?: MessagePort }
   | { type: 'npm-progress'; jobId: string; progress: InstallProgress }
   | { type: 'npm-done'; jobId: string; result?: InstallResult; error?: NovaErrorJSON }
   | { type: 'async-result'; callId: number; result?: unknown; error?: NovaErrorJSON };

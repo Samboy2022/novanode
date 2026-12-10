@@ -14,6 +14,7 @@
  * declarations such as `const self = this`.
  */
 import { novaError, nodeCodedError } from '../shared/errors';
+import { addonPackageName, nativeAddonError } from '../polyfills/node/unsupported';
 import type { Logger } from '../shared/logger';
 import { posix } from '../shared/path';
 import { utf8Decode } from '../shared/encoding';
@@ -202,7 +203,7 @@ export class ScriptEngine {
         return this.linker.requireEsm(record);
       case 'addon':
         this.registry.delete(record.filename);
-        throw novaError('ERR_NATIVE_ADDON', { package: record.filename }, { path: record.filename });
+        throw nativeAddonError(record.filename, addonPackageName(record.filename));
       case 'wasm':
         this.registry.delete(record.filename);
         throw novaError('ERR_NOT_SUPPORTED', { api: `Loading WebAssembly modules (${record.filename})` });
@@ -312,6 +313,38 @@ export class ScriptEngine {
     return [`${home}/.node_modules`, `${home}/.node_libraries`, '/usr/local/lib/node'];
   }
 
+  /**
+   * `module.findPackageJSON` (Node 22): walk from a file URL or absolute path to the nearest
+   * `package.json`. A bare specifier is resolved against `base` or the process cwd.
+   */
+  private findPackageJSON(specifier?: string, base?: string | URL): string | undefined {
+    const asPath = (value: string): string => (value.startsWith('file:') ? decodeURIComponent(new URL(value).pathname) : value);
+    let start: string;
+    if (typeof specifier === 'string' && (specifier.startsWith('/') || specifier.startsWith('file:'))) start = asPath(specifier);
+    else if (typeof base === 'string') start = asPath(base);
+    else if (base instanceof URL) start = decodeURIComponent(base.pathname);
+    else if (typeof specifier === 'string') start = posix.resolve(this.opts.cwd(), specifier);
+    else start = this.opts.cwd();
+
+    let dir = start;
+    try {
+      if (this.opts.fs.stat(dir).kind !== 'dir') dir = posix.dirname(dir);
+    } catch {
+      dir = posix.dirname(dir);
+    }
+    for (let hop = 0; hop < 48; hop++) {
+      const candidate = dir === '/' ? '/package.json' : `${dir}/package.json`;
+      try {
+        if (this.opts.fs.stat(candidate).kind === 'file') return candidate;
+      } catch {
+        // keep walking
+      }
+      if (dir === '/') return undefined;
+      dir = posix.dirname(dir);
+    }
+    return undefined;
+  }
+
   /** `module.createRequire(filename)`. */
   createRequire(filename: string | URL): RequireFunction {
     const path = typeof filename === 'string' ? (filename.startsWith('file:') ? decodeURIComponent(new URL(filename).pathname) : filename) : decodeURIComponent(filename.pathname);
@@ -359,9 +392,11 @@ export class ScriptEngine {
       syncBuiltinESMExports: () => {},
       findSourceMap: () => undefined,
       wrap: (script: string) => `(function (exports, require, module, __filename, __dirname) { ${script}\n});`,
+      // 10 §2: `module.register` is a no-op plus a warning. Loaders cannot hook the browser loader.
       register: () => {
-        throw novaError('ERR_NOT_SUPPORTED', { api: 'module.register()' });
+        this.log?.warn('module.register() is a no-op in the browser', { api: 'module.register' });
       },
+      findPackageJSON: (specifier?: string, base?: string | URL) => this.findPackageJSON(specifier, base),
     });
     return Module;
   }

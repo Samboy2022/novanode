@@ -494,12 +494,13 @@ function t_NovaErrorJSON(v: unknown, d: number): boolean {
 }
 
 function obj52(v: unknown, d: number): boolean {
-  if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","reqId","childPid","error"])) return false;
+  if (!isPlain(v) || d > MAX_MESSAGE_DEPTH || !onlyKeys(v, ["type","reqId","childPid","error","ipcPort"])) return false;
   const o = v as Record<string, unknown>;
   if (!Object.hasOwn(o, "type") || !(o["type"] === "child-spawned")) return false;
   if (!Object.hasOwn(o, "reqId") || !(isStr(o["reqId"], MAX_MESSAGE_STRING))) return false;
   if (o["childPid"] !== undefined && !(isNum(o["childPid"]))) return false;
   if (o["error"] !== undefined && !(t_NovaErrorJSON(o["error"], d + 1))) return false;
+  if (o["ipcPort"] !== undefined && !(isPort(o["ipcPort"]))) return false;
   return true;
 }
 

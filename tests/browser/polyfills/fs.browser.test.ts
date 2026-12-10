@@ -33,6 +33,11 @@ describe('S6.2 fs in a worker', () => {
       "const st = fs.statSync('/project/a.txt');",
       "console.log(st.isFile(), st.size);",
     ].join('\n');
+    if (!isolated) {
+      const failed = await k.run(code);
+      expect(failed.stdout).toContain('ERR_SYNC_UNAVAILABLE');
+      return;
+    }
     const out = lines((await k.run(code)).stdout);
     expect(out[0]).toBe('hello world');
     expect(out[1]).toBe('true false');
@@ -41,7 +46,7 @@ describe('S6.2 fs in a worker', () => {
     expect(new TextDecoder().decode(k.volume.readFile('/project/a.txt'))).toBe('hello world');
   });
 
-  it('AC2: directories, symlinks and realpath work against the shared filesystem', async () => {
+  it.skipIf(!isolated)('AC2: directories, symlinks and realpath work against the shared filesystem', async () => {
     const k = await boot();
     const code = [
       "const fs = require('node:fs');",
@@ -63,7 +68,7 @@ describe('S6.2 fs in a worker', () => {
     expect(out[4]).toBe('true');
   });
 
-  it('AC3: descriptors keep inode identity across unlink, and fs/promises works', async () => {
+  it.skipIf(!isolated)('AC3: descriptors keep inode identity across unlink, and fs/promises works', async () => {
     const k = await boot();
     const code = [
       "const fs = require('node:fs');",
@@ -92,7 +97,7 @@ describe('S6.2 fs in a worker', () => {
     expect(result.code).toBe(0);
   });
 
-  it('AC4: fs.watch reports a change written by the kernel', async () => {
+  it.skipIf(!isolated)('AC4: fs.watch reports a change written by the kernel', async () => {
     const k = await boot();
     // The watch is registered by the guest; the change is applied by the kernel afterwards, which is
     // what a second process (or the host SDK) would do.

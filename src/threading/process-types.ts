@@ -51,6 +51,11 @@ export interface SpawnOptions {
   newGroup?: boolean;
   /** Detached child survives parent exit (08 §1, §6). */
   detached?: boolean;
+  /**
+   * Child end of a `fork` IPC channel (08 §6). Transferred to the child on `exec`; the parent end
+   * is delivered with `child-spawned`.
+   */
+  ipcPort?: MessagePort;
   isShell?: boolean;
   /** True when the shell interpreter is resolving a command (enables step-1 shell builtins, 08 §3). */
   isShellCaller?: boolean;

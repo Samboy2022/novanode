@@ -4,6 +4,7 @@
  * Every digest, cipher and codec is checked **against real Node's** output for the same input, so a
  * mistake in the polyfill cannot pass by agreeing with a hand-written fixture.
  */
+import { readFileSync } from 'node:fs';
 import * as nodeCrypto from 'node:crypto';
 import * as nodeZlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
@@ -73,15 +74,11 @@ describe('S6.5 crypto', () => {
   });
 
   it('AC2: md5 is correct (RFC 1321 vectors) and matches Node', () => {
-    // The classic RFC 1321 test suite.
-    const vectors: Array<[string, string]> = [
-      ['', 'd41d8cd98f00b204e9800998ecf8427e'],
-      ['a', '0cc175b9c0f1b6a831c399e269772661'],
-      ['abc', '900150983cd24fb0d6963f7d28e17f72'],
-      ['message digest', 'f96b697d7cb7938d525a2f31aaf161d0'],
-      ['abcdefghijklmnopqrstuvwxyz', 'c3fcd3d76192e4007dfb496cca67e13b'],
-      ['12345678901234567890123456789012345678901234567890123456789012345678901234567890', '57edf4a22be3c955ac49da2e2107b67a'],
-    ];
+    const vectors = (
+      JSON.parse(readFileSync(new URL('../../fixtures/crypto/vectors.json', import.meta.url), 'utf8')) as {
+        md5: Array<[string, string]>;
+      }
+    ).md5;
     for (const [input, expected] of vectors) {
       expect(hex(md5(enc(input))), input).toBe(expected);
       expect(hex(md5(enc(input)))).toBe(nodeCrypto.createHash('md5').update(input).digest('hex'));
