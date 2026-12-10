@@ -122,6 +122,7 @@ export type SyncCall =
   | { kind: 'spawn-sync'; command: string; args: string[]; opts: ChildSpawnOptions }
   | { kind: 'stdin-read-sync'; maxBytes: number }
   | { kind: 'watch-register'; path: string; recursive: boolean; persistent: boolean }
+  | { kind: 'watch-unregister'; watchId: number }
   | { kind: 'resolve-lazy-sync'; path: string }
   /**
    * Kernel `FdTable` operations (10 §4). Descriptor **identity** must live in the kernel so an open

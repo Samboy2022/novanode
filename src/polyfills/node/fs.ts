@@ -17,6 +17,13 @@ import { systemError } from '../../shared/errors';
 import { Dirent, Stats, BigIntStats } from './fs-stats';
 import { fsConstants } from './fs-constants';
 import { FsCore, type FsHost } from './fs-core';
+import {
+  WATCHFILE_DEFAULT_INTERVAL_MS,
+  WATCHFILE_MIN_INTERVAL_MS,
+  WorkerWatcherRegistry,
+  type FsWatcher,
+  type WatchOptions,
+} from './fs-watch';
 import { later } from './schedule';
 
 export { fsConstants as constants, Stats, BigIntStats, Dirent };
@@ -37,8 +44,11 @@ const CHARD_DEVICES = new Set(['/dev/null', '/dev/zero', '/dev/urandom', '/dev/r
  * counterpart, using Node's argument order: the callback is the **last** argument, and it receives
  * `(err)` or `(err, value)`.
  */
-export function createFsBuiltin(host: FsHost): Record<string, unknown> {
+export function createFsBuiltin(host: FsHost, sharedWatchers?: WorkerWatcherRegistry): Record<string, unknown> {
   const core = new FsCore(host);
+  // `fs.watch` returns a Node `FSWatcher`. The worker passes its own registry so the message router
+  // can deliver `fs-events`; without one (unit tests) a private registry is used.
+  const watchers = sharedWatchers ?? new WorkerWatcherRegistry(() => host.sync);
 
   // ── special files (10 §4) ───────────────────────────────────────────────────────────────
   const readSpecial = (path: string): Uint8Array | null => {
@@ -146,9 +156,22 @@ export function createFsBuiltin(host: FsHost): Record<string, unknown> {
     /** `opendirSync` returns a `Dir` whose iterator is added below. */
     opendirSync: (path: string) => makeDir(core, path),
 
-    // ── promise API attached by the caller (fs-promises.ts) ─────────────────────────────
+    /**
+     * `fs.watch`: change detection lives in the kernel (`WatchManager`), the `FSWatcher` here turns
+     * the resulting `fs-events` frames into the documented `(eventType, filename)` callbacks.
+     */
+    watch: (path: string, options?: WatchOptions | string, listener?: (event: string, filename: string | null) => void): FsWatcher =>
+      watchers.watch(path, options, listener),
+    /** `fs.watchFile` polls; see `watchFile` below for the interval handling (10 §4). */
+    watchFile: (path: string, ...rest: unknown[]) => watchFile(core, watchers, path, rest),
+
+    /** Set by `fs-promises.ts` (the promise API shares this module's core and watchers). */
     promises: undefined as unknown,
   };
+
+  // The worker's message router needs the registry to route `fs-events` to the right `FSWatcher`.
+  // A non-enumerable property keeps it out of `Object.keys(fs)` (which packages do inspect).
+  Object.defineProperty(fs, 'watcherRegistry', { value: watchers, enumerable: false });
 
   // ── callback API ───────────────────────────────────────────────────────────────────────
   const callbackPairs: Array<[string, string, ((v: unknown) => unknown)?]> = [
@@ -279,4 +302,77 @@ function makeDir(core: FsCore, path: string): Record<string, unknown> {
       };
     },
   };
+}
+
+/**
+ * `fs.watchFile` / `fs.unwatchFile` (10 §4).
+ *
+ * Polls the file's `mtimeMs` and `size` on an interval (Node's default 5007 ms; a minimum of 100 ms is
+ * enforced). It is independent of `fs.watch`: Node's own docs recommend `watch` where available, but
+ * `watchFile` is what many build tools actually use, so it must work.
+ *
+ * Returns the `StatWatcher`-shaped object those tools close with `unwatchFile(file, listener)`.
+ */
+function watchFile(core: FsCore, _watchers: WorkerWatcherRegistry, path: string, rest: unknown[]): { stop(): void } {
+  // Node's signature is `watchFile(filename[, options], listener)`.
+  const options = (typeof rest[0] === 'object' && rest[0] !== null ? rest[0] : {}) as {
+    persistent?: boolean;
+    interval?: number;
+  };
+  const listener = (typeof rest[0] === 'function' ? rest[0] : rest[1]) as
+    | ((curr: Stats, prev: Stats) => void)
+    | undefined;
+
+  const interval = Math.max(WATCHFILE_MIN_INTERVAL_MS, options.interval ?? WATCHFILE_DEFAULT_INTERVAL_MS);
+  let previous = core.statSync(path, false) as Stats;
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  const poll = (): void => {
+    let current: Stats;
+    try {
+      current = core.statSync(path, false) as Stats;
+    } catch {
+      // A missing file reports the cached stat (as Node does until it reappears).
+      return;
+    }
+    if (current.mtimeMs !== previous.mtimeMs || current.size !== previous.size) {
+      const prev = previous;
+      previous = current;
+      listener?.(current, prev);
+    }
+  };
+
+  if (listener) {
+    timer = setInterval(poll, interval);
+    if (!(options.persistent ?? true)) (timer as unknown as { unref?: () => void }).unref?.();
+  }
+
+  const stop = (): void => {
+    if (timer !== null) clearInterval(timer);
+    timer = null;
+  };
+
+  // `unwatchFile` without a listener stops every watcher of that path; the tracked object covers the
+  // common `fsw.stop()` usage.
+  trackWatchFile(path, stop);
+  return { stop };
+}
+
+/** Live `watchFile` stops, so `fs.unwatchFile(path)` can clear them (Node allows both forms). */
+const watchFileStops = new Map<string, Set<() => void>>();
+
+function trackWatchFile(path: string, stop: () => void): void {
+  let set = watchFileStops.get(path);
+  if (!set) watchFileStops.set(path, (set = new Set()));
+  set.add(stop);
+}
+
+/**
+ * `fs.unwatchFile(path[, listener])`: with no listener, stops every poll on that path (Node's rule).
+ */
+export function unwatchFile(path: string): void {
+  const set = watchFileStops.get(path);
+  if (!set) return;
+  for (const stop of set) stop();
+  watchFileStops.delete(path);
 }

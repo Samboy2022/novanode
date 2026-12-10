@@ -6,6 +6,7 @@ import { SYSTEM_ERRORS, novaError, systemError, type NovaError } from '../shared
 import type { CrashReport, Logger } from '../shared/logger';
 import type { NovaErrorJSON, TerminalSize } from '../shared/protocol';
 import type { MemoryVolume } from '../vfs/memory-volume';
+import type { WatchRegistry } from '../vfs/watchers';
 import type { LazyFsServer } from './lazy-fs';
 import type { ProcessControl } from './process-control';
 import type { SharedVFSController } from './shared-vfs';
@@ -94,6 +95,11 @@ export interface ProcessManagerOptions {
   builtinCommands?: Iterable<string>;
   /** Hook invoked on process exit so `PortRegistry` can release owned ports (02 §7.3, P4.T2.8). */
   onReleasePorts?: (pid: number) => void;
+  /**
+   * Shared `WatchRegistry` for `fs.watch` (S6.2 AC5). Supplying it lets several subsystems observe the
+   * same volume with one registry; omitting it creates a private one.
+   */
+  watchRegistry?: WatchRegistry;
 }
 
 const INERT_WORKER: WorkerLike = { onmessage: null, onerror: null, postMessage() {}, terminate() {} };

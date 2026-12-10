@@ -11,6 +11,7 @@ import { runNode } from '../engine/node-runtime';
 import { BuiltinRegistry, registerCoreBuiltins } from '../engine/builtins';
 import type { ScriptEngine } from '../engine/script-engine';
 import { registerNodePolyfills, type PolyfillHost } from '../polyfills';
+import { WorkerWatcherRegistry } from '../polyfills/node/fs-watch';
 import { NN_BUILD } from '../shared/build-info';
 import { NODE_EXEC_PATH } from '../shared/constants';
 import { utf8Decode, utf8Encode } from '../shared/encoding';
@@ -138,6 +139,11 @@ export class WorkerKernel {
   private builtins: BuiltinRegistry | undefined;
   /** Boot problems recorded before the kernel can post them (diagnostics, 08 §9). */
   private readonly earlyBootWarnings: string[] = [];
+  /**
+   * This process's `fs.watch` registry. It lives on the kernel, not in the polyfills, so
+   * `dispatch` can route `fs-events` frames to the right `FSWatcher` (S6.2 AC5).
+   */
+  readonly watchers = new WorkerWatcherRegistry(() => this.syncClient);
 
   constructor(scope: WorkerGlobalScopeLike, opts: WorkerKernelOptions = {}) {
     this.workerId = `w-${nextLocalWorkerSeq++}-${Math.random().toString(36).slice(2, 8)}`;
@@ -354,6 +360,7 @@ export class WorkerKernel {
       scope: this.scope,
       registry,
       post: (msg: unknown, transfer?: Transferable[]) => this.post(msg as never, transfer),
+      watcherRegistry: this.watchers,
     } as PolyfillHost;
     // `fs` needs the filesystem view and, for writes, the blocking channel. Both are attached per
     // `exec` (a pooled worker is reused for the next process), so they are resolved on every access
@@ -381,6 +388,10 @@ export class WorkerKernel {
       case 'signal':
         this.handleSignal(msg.signal);
         break;
+      case 'fs-events':
+        // `fs.watch` change batch for one of this process's watchers (S6.2 AC5).
+        this.watchers.dispatch({ watchId: msg.watchId, events: msg.events });
+        break;
       default:
         break;
     }
@@ -405,6 +416,7 @@ export class WorkerKernel {
     this.exited = true;
     this.batcher.flushAll();
     this.lazyClient?.close();
+    this.watchers.closeAll();
     const exitMsg: Extract<WorkerToKernel, { type: 'exit' }> = { type: 'exit', pid: this.pid, code };
     if (signal !== undefined) exitMsg.signal = signal;
     this.post(exitMsg);

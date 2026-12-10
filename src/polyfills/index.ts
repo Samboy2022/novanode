@@ -21,6 +21,7 @@ import { createCryptoBuiltin } from './node/crypto';
 import { createDnsBuiltin } from './node/dns';
 import { createEventsBuiltin } from './node/events';
 import { createFsBuiltin } from './node/fs';
+import type { WorkerWatcherRegistry } from './node/fs-watch';
 import { fsConstants } from './node/fs-constants';
 import { createFsPromises } from './node/fs-promises';
 import { FsCore, type FsView } from './node/fs-core';
@@ -67,6 +68,11 @@ export interface PolyfillHost {
   memoryBudgetMb?: number;
   /** Posts a message to the kernel (watch events, child processes). */
   post?(msg: unknown, transfer?: Transferable[]): void;
+  /**
+   * This process's `fs.watch` registry. The worker owns it so the message router can deliver
+   * `fs-events` frames; when absent, `fs` creates a private one (unit tests).
+   */
+  watcherRegistry?: WorkerWatcherRegistry;
   /** Logger for diagnostics (`logger.child('polyfill')`). */
   logger?: { debug(msg: string, meta?: Record<string, unknown>): void; warn(msg: string, meta?: Record<string, unknown>): void };
 }
@@ -126,7 +132,7 @@ export function registerNodePolyfills(registry: BuiltinRegistry, host: PolyfillH
   };
   const getFs = (): Record<string, unknown> => {
     if (fsBuiltin) return fsBuiltin;
-    fsBuiltin = createFsBuiltin(fsView as never);
+    fsBuiltin = createFsBuiltin(fsView as never, host.watcherRegistry);
     const core = getFsCore();
     fsPromises = createFsPromises(core, (p, f) => core.openSync(p, f));
     fsPromises.constants = fsConstants;

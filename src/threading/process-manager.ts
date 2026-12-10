@@ -19,10 +19,12 @@ import { isWorkerToKernel } from '../shared/protocol.guards';
 import type { ExecTarget, KernelToWorker, NovaErrorJSON, WorkerToKernel } from '../shared/protocol';
 import { encodeSnapshot } from '../vfs/binary-snapshot';
 import { FdTable } from '../vfs/fd-table';
+import { WatchRegistry } from '../vfs/watchers';
 import type { MemoryVolume, Unsubscribe } from '../vfs/memory-volume';
 import { buildProcessEnv, resolveCommand } from './command-resolver';
 import { createProcessStdio, type KillOptions, type ProcessSignal, type ProcessStdioController, type SpawnedProcess } from './kernel-pipe';
 import { LazyFsServer } from './lazy-fs';
+import { WatchManager } from './watch-manager';
 import type { ProcessControl } from './process-control';
 import {
   ProcessStdinQueue, buildCrashReport, createInertProcessRecord, createProcessLimitError, hasSpoofedPid, isActiveProcess,
@@ -68,6 +70,8 @@ export class ProcessManager {
   private readonly vfsController: SharedVFSController | undefined;
   private readonly syncChannel: SyncChannelController | undefined;
   private readonly lazyServer: LazyFsServer;
+  /** Kernel-side `fs.watch` bookkeeping (S6.2 AC5). */
+  private readonly watchManager: WatchManager;
   private readonly baseEnv: Record<string, string>;
   private readonly onReleasePorts: ((pid: number) => void) | undefined;
   private readonly builtinCommands: ReadonlySet<string>;
@@ -96,6 +100,11 @@ export class ProcessManager {
     this.vfsController = opts.vfsController;
     this.syncChannel = opts.syncChannel;
     this.lazyServer = new LazyFsServer({ volume: opts.volume, logger: opts.logger, controller: opts.vfsController });
+    this.watchManager = new WatchManager({
+      volume: opts.volume,
+      registry: opts.watchRegistry ?? new WatchRegistry(opts.volume, { logger: opts.logger }),
+      logger: opts.logger,
+    });
     this.baseEnv = { ...(opts.env ?? {}) };
     this.onReleasePorts = opts.onReleasePorts;
     this.builtinCommands = new Set(opts.builtinCommands ?? []);
@@ -171,6 +180,21 @@ export class ProcessManager {
       'stdin-read-sync': (call, { pid }) => {
         const entry = this.entries.get(pid);
         return entry && isActiveProcess(entry.record.status) ? entry.stdinQueue.readSync(call.maxBytes) : new Uint8Array(0);
+      },
+      /**
+       * `fs.watch`: registers and returns the id. Changes arrive later as `fs-events`, so the call
+       * itself only blocks for the duration of the path lookup.
+       */
+      'watch-register': (call, { pid }) => {
+        const entry = this.entries.get(pid);
+        if (!entry) throw systemError('EBADF', 'watch', call.path);
+        WatchManager.assertExists(this.volume, call.path);
+        const watchId = this.watchManager.register(pid, call.path, call.recursive, call.persistent, entry.record.worker);
+        return { watchId };
+      },
+      'watch-unregister': (call, { pid }) => {
+        this.watchManager.unregister(pid, call.watchId);
+        return { ok: true };
       },
       'fd-open': (call, { pid }) => ({ fd: table(pid).open(call.path, call.flags as never, call.mode) }),
       'fd-close': (call, { pid }) => {
@@ -490,6 +514,7 @@ export class ProcessManager {
     }
 
     entry.fds.closeAll();
+    this.watchManager.releaseAll(record.pid);
     entry.detachLazy?.();
     entry.detachLazy = null;
     this.bridge?.removeWorker(record.pid);
