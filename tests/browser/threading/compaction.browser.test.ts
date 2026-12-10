@@ -51,11 +51,18 @@ describe.runIf(inject('isolated'))('S3.3 Compaction without blocking readers', (
     }
     await controller.compact(); // the synchronous setup filled DATA with listing churn
     const stop = new SharedArrayBuffer(4);
+    // Last `vfs-remap` generation each reader acknowledged. The remap is a message, so the reader can
+    // only switch buffers once its event loop gets a turn; polling this is deterministic, whereas a
+    // fixed sleep is not (it flaked under full-suite load).
+    const ackedBy = [0, 0, 0, 0];
     const readers = Array.from({ length: 4 }, (_, id) => {
       const w = wrapWorker(new Worker(new URL('./workers/reader.worker.ts', import.meta.url), { type: 'module' }));
       w.worker.addEventListener('message', (e) => {
         if ((e.data as { dbg?: unknown }).dbg) console.log('DBG', JSON.stringify((e.data as { dbg: unknown }).dbg));
-        if (typeof (e.data as { ack?: number }).ack === 'number') bridge.ackRemap((e.data as { ack: number }).ack);
+        if (typeof (e.data as { ack?: number }).ack === 'number') {
+          ackedBy[id] = (e.data as { ack: number }).ack;
+          bridge.ackRemap((e.data as { ack: number }).ack);
+        }
       });
       bridge.addWorker(id, w.worker);
       w.worker.postMessage({ cmd: 'torture', sab: controller.sab, stop, files: FILES, id });
@@ -89,7 +96,19 @@ describe.runIf(inject('isolated'))('S3.3 Compaction without blocking readers', (
       longest = Math.max(longest, lc.slices > 1 ? lc.longestSliceMs : 0);
       expect(controller.lastCompaction!.slices).toBeGreaterThan(1);
     }
-    await new Promise((r) => setTimeout(r, 100)); // let readers process vfs-remap
+    await new Promise<void>((resolve, reject) => {
+      // Deterministic settle: wait until all readers acknowledge the newest generation (the ack is
+      // what the controller itself uses to retire the old buffer), with a generous timeout.
+      const deadline = performance.now() + 10_000;
+      const poll = (): void => {
+        if (ackedBy.every((g) => g === controller.generation)) return resolve();
+        if (performance.now() > deadline) {
+          return reject(new Error(`readers did not ack generation ${controller.generation}: ${ackedBy.join(',')}`));
+        }
+        setTimeout(poll, 5);
+      };
+      poll();
+    });
     Atomics.store(new Int32Array(stop), 0, 1);
     const out = await Promise.all(results);
     for (const r of readers) r.worker.terminate();

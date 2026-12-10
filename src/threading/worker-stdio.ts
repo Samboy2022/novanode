@@ -274,7 +274,11 @@ export class WorkerProcessPlaceholder extends TinyEmitter {
     this.pid = init.pid;
     this.ppid = init.ppid;
     this.currentCwd = init.cwd;
-    this.env = { ...init.env };
+    // Mutate the existing object instead of replacing it: the `node:process` polyfill installs an
+    // `env` Proxy that coerces writes to strings (10 §3), and the spawn env must flow through that
+    // Proxy rather than silently discarding it.
+    for (const key of Object.keys(this.env)) delete this.env[key];
+    Object.assign(this.env, init.env);
     this.argv = init.argv;
     const isTty = init.terminal !== undefined;
     this.stdout.isTTY = isTty;

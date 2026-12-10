@@ -8,7 +8,12 @@
  */
 import { IdbTransformStore, TransformCache } from '../engine/transform-cache';
 import { runNode } from '../engine/node-runtime';
+import { BuiltinRegistry, registerCoreBuiltins } from '../engine/builtins';
 import type { ScriptEngine } from '../engine/script-engine';
+import { registerNodePolyfills, type PolyfillHost } from '../polyfills';
+import { ChildProcessRegistry } from '../polyfills/node/child_process';
+import { attachProcessIpc, runSimpleShell } from './simple-shell';
+import { WorkerWatcherRegistry } from '../polyfills/node/fs-watch';
 import { NN_BUILD } from '../shared/build-info';
 import { NODE_EXEC_PATH } from '../shared/constants';
 import { utf8Decode, utf8Encode } from '../shared/encoding';
@@ -46,6 +51,25 @@ export const SIGNAL_EXIT_CODES: Readonly<Record<MessageSignal, number | null>> =
   SIGTERM: 143,
   SIGTSTP: null,
   SIGCONT: null,
+};
+
+/** Fallback `Buffer` used only if the scope has none yet (the real one comes from `node:buffer`). */
+const BufferShim = {
+  from: (input: string | ArrayBuffer | ArrayLike<number>): Uint8Array =>
+    typeof input === 'string' ? utf8Encode(input) : input instanceof ArrayBuffer ? new Uint8Array(input.slice(0)) : Uint8Array.from(input as ArrayLike<number>),
+  alloc: (size: number): Uint8Array => new Uint8Array(size),
+  isBuffer: (v: unknown): v is Uint8Array => v instanceof Uint8Array,
+  concat: (list: readonly Uint8Array[]): Uint8Array => {
+    const len = list.reduce((n, b) => n + b.byteLength, 0);
+    const out = new Uint8Array(len);
+    let at = 0;
+    for (const b of list) {
+      out.set(b, at);
+      at += b.byteLength;
+    }
+    return out;
+  },
+  byteLength: (input: string | Uint8Array): number => (typeof input === 'string' ? utf8Encode(input).byteLength : input.byteLength),
 };
 
 let nextLocalWorkerSeq = 1;
@@ -113,6 +137,17 @@ export class WorkerKernel {
   private readonly fetchHook: FetchHook = {};
   /** Script engine of the running `node` process (Phase 5). */
   engine: ScriptEngine | undefined;
+  /** Phase 6 builtin registry, built once per worker and reused across processes. */
+  private builtins: BuiltinRegistry | undefined;
+  /** Boot problems recorded before the kernel can post them (diagnostics, 08 §9). */
+  private readonly earlyBootWarnings: string[] = [];
+  /**
+   * This process's `fs.watch` registry. It lives on the kernel, not in the polyfills, so
+   * `dispatch` can route `fs-events` frames to the right `FSWatcher` (S6.2 AC5).
+   */
+  readonly watchers = new WorkerWatcherRegistry(() => this.syncClient);
+  /** This process's children, so `child-*` frames reach their `ChildProcess` (S4.4). */
+  readonly children = new ChildProcessRegistry();
 
   constructor(scope: WorkerGlobalScopeLike, opts: WorkerKernelOptions = {}) {
     this.workerId = `w-${nextLocalWorkerSeq++}-${Math.random().toString(36).slice(2, 8)}`;
@@ -195,6 +230,16 @@ export class WorkerKernel {
     void posix.normalize('/project');
     void utf8Decode(utf8Encode(''));
     void BufferPlaceholder.alloc(0);
+    // Phase 6 P0 polyfills are global state (`process.nextTick`, `console`, `Buffer`), so they must
+    // exist before the first guest line runs — and per 08 §2 the cost belongs here, in pool warm-up,
+    // not in the spawn path. A failure here must never stop `ready` from being posted (the worker
+    // would hang forever and the spawn would time out), so it is logged and the boot continues with
+    // whatever did install.
+    try {
+      this.polyfills();
+    } catch (err) {
+      this.earlyBootWarnings.push(`polyfill warm-up failed: ${String(err)}`);
+    }
   }
 
   private attachVfsOnExec(msg: Extract<KernelToWorker, { type: 'exec' }>): void {
@@ -227,6 +272,10 @@ export class WorkerKernel {
   private async runProcess(msg: Extract<KernelToWorker, { type: 'exec' }>): Promise<void> {
     this.pid = msg.pid;
     this.batcher.setPid(msg.pid);
+    // Boot diagnostics collected before a pid existed can only be posted now (08 §9 `log` carries a pid).
+    while (this.earlyBootWarnings.length > 0) {
+      this.post({ type: 'log', pid: msg.pid, level: 'warn', msg: this.earlyBootWarnings.shift()! });
+    }
     this.attachVfsOnExec(msg);
     const argv =
       msg.command.kind === 'node' && msg.command.entry === 'node'
@@ -244,6 +293,7 @@ export class WorkerKernel {
       this.proc.stdout.columns = msg.terminal.cols;
       this.proc.stdout.rows = msg.terminal.rows;
     }
+    if (msg.ipcPort) attachProcessIpc(this.proc, msg.ipcPort);
     this.post({ type: 'started', pid: msg.pid });
 
     try {
@@ -257,7 +307,15 @@ export class WorkerKernel {
         await this.runNodeTarget(entry === 'node' ? msg.args : [entry, ...msg.args], msg.persistent);
         return;
       }
-      // Phase 9 (ShellInterpreter / npm CLI) wires in here.
+      // `sh -c <simple command>` is what `exec` / `execSync` spawn (08 §6). The full shell is Phase 9.
+      if (kind === 'shell') {
+        await runSimpleShell(msg.args, msg.persistent, {
+          writeStderr: (text) => this.batcher.write('stderr', text),
+          finish: (code) => this.finishProcess(code),
+          runNode: (nodeArgs, persistent) => this.runNodeTarget(nodeArgs, persistent),
+        });
+        return;
+      }
       this.batcher.write('stderr', `novanode: ${kind} execution ('${entry}') is not available yet\n`);
       this.finishProcess(1);
     } catch (err) {
@@ -279,6 +337,7 @@ export class WorkerKernel {
         scope: this.scope,
         proc: this.proc,
         fs: vfs,
+        builtins: this.polyfills(),
         stdout: (t) => this.batcher.write('stdout', t),
         stderr: (t) => this.batcher.write('stderr', t),
         finish: (code) => this.finishProcess(code),
@@ -295,8 +354,39 @@ export class WorkerKernel {
     );
   }
 
-  private dispatch(msg: Exclude<KernelToWorker, { type: 'init' | 'exec' }>): void {
-    if (msg.type === 'vfs-sync') this.engine?.resolver.invalidate(msg.paths);
+  /**
+   * The builtin registry for this worker (Phase 6): the Phase 5 core builtins plus every Node
+   * polyfill that has landed. Built once and cached so `require` identity is stable across the
+   * processes this single-use worker runs (08 §2 warm pool).
+   */
+  private polyfills(): BuiltinRegistry {
+    if (this.builtins) return this.builtins;
+    const registry = registerCoreBuiltins(new BuiltinRegistry(), {
+      process: this.proc,
+      cwd: () => this.proc.cwd(),
+      global: this.scope,
+      buffer: (this.scope.Buffer ?? BufferShim) as never,
+    });
+    const host = {
+      process: this.proc as unknown as PolyfillHost['process'],
+      cwd: () => this.proc.cwd(),
+      scope: this.scope,
+      registry,
+      post: (msg: unknown, transfer?: Transferable[]) => this.post(msg as never, transfer),
+      watcherRegistry: this.watchers,
+      childRegistry: this.children,
+    } as PolyfillHost;
+    // `fs` needs the filesystem view and, for writes, the blocking channel. Both are attached per
+    // `exec` (a pooled worker is reused for the next process), so they are resolved on every access
+    // through getters instead of being captured here.
+    Object.defineProperty(host, 'vfs', { get: () => this.vfs, enumerable: true, configurable: true });
+    Object.defineProperty(host, 'sync', { get: () => this.syncClient, enumerable: true, configurable: true });
+    if (this.config?.memoryBudgetMb !== undefined) host.memoryBudgetMb = this.config.memoryBudgetMb;
+    this.builtins = registerNodePolyfills(registry, host);
+    return this.builtins;
+  }
+
+  private dispatch(msg: Exclude<KernelToWorker, { type: 'init' | 'exec' }>): void {    if (msg.type === 'vfs-sync') this.engine?.resolver.invalidate(msg.paths);
     else if (msg.type === 'vfs-invalidate') this.engine?.resolver.invalidate(msg.prefix);
     if (this.vfs?.onKernelMessage(msg)) return;
     switch (msg.type) {
@@ -311,6 +401,22 @@ export class WorkerKernel {
         break;
       case 'signal':
         this.handleSignal(msg.signal);
+        break;
+      case 'child-spawned':
+        this.children.spawned(msg.reqId, msg.childPid, msg.ipcPort);
+        break;
+      case 'child-stdout':
+        this.children.output(msg.childPid, 'stdout', msg.data);
+        break;
+      case 'child-stderr':
+        this.children.output(msg.childPid, 'stderr', msg.data);
+        break;
+      case 'child-exit':
+        this.children.exit(msg.childPid, msg.code, msg.signal);
+        break;
+      case 'fs-events':
+        // `fs.watch` change batch for one of this process's watchers (S6.2 AC5).
+        this.watchers.dispatch({ watchId: msg.watchId, events: msg.events });
         break;
       default:
         break;
@@ -336,6 +442,7 @@ export class WorkerKernel {
     this.exited = true;
     this.batcher.flushAll();
     this.lazyClient?.close();
+    this.watchers.closeAll();
     const exitMsg: Extract<WorkerToKernel, { type: 'exit' }> = { type: 'exit', pid: this.pid, code };
     if (signal !== undefined) exitMsg.signal = signal;
     this.post(exitMsg);

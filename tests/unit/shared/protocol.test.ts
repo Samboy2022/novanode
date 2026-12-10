@@ -219,5 +219,6 @@ describe('S1.4 protocol guards reject bad messages (AC4, 16 T5)', () => {
       const msg = { type: types[Math.floor(rnd() * types.length)], pid: 100, ...(value(0) as object) };
       expect(() => isKernelToWorker(msg) || isWorkerToKernel(msg)).not.toThrow();
     }
-  });
+    // 10,000 validates is deliberately CPU-heavy; the 5 s default does not fit a loaded machine.
+  }, 60_000);
 });

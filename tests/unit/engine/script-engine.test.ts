@@ -107,7 +107,8 @@ describe('S5.2 CommonJS loader and module registry', () => {
     expect(req('./a')).toBe('A');
     expect(Module._resolveFilename('./lib/a', { filename: '/project/x.js' })).toBe('/project/lib/a.js');
     expect(() => Module.createRequire('relative.js')).toThrow(expect.objectContaining({ code: 'ERR_INVALID_ARG_VALUE' }));
-    expect(() => Module.register()).toThrow(expect.objectContaining({ code: 'ERR_NOT_SUPPORTED' }));
+    // 10 §2: `module.register` cannot hook the browser loader, so it warns and returns.
+    expect(Module.register()).toBeUndefined();
   });
 });
 

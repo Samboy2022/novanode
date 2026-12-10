@@ -12,17 +12,20 @@ import {
   FIRST_PID, KERNEL_PID, MAX_PROCESSES, SIGINT_ESCALATE_MS, SIGTERM_GRACE_MS, SNAPSHOT_EXCLUDES,
 } from '../shared/constants';
 import { utf8Encode } from '../shared/encoding';
-import { novaError, systemError } from '../shared/errors';
+import { errorToJSON, novaError, systemError } from '../shared/errors';
 import type { CrashReport, Logger } from '../shared/logger';
 import { posix } from '../shared/path';
 import { isWorkerToKernel } from '../shared/protocol.guards';
-import type { ExecTarget, KernelToWorker, NovaErrorJSON, WorkerToKernel } from '../shared/protocol';
+import type { ChildSpawnOptions, ExecTarget, KernelToWorker, NovaErrorJSON, WorkerToKernel } from '../shared/protocol';
 import { encodeSnapshot } from '../vfs/binary-snapshot';
 import { FdTable } from '../vfs/fd-table';
+import { WatchRegistry } from '../vfs/watchers';
 import type { MemoryVolume, Unsubscribe } from '../vfs/memory-volume';
 import { buildProcessEnv, resolveCommand } from './command-resolver';
 import { createProcessStdio, type KillOptions, type ProcessSignal, type ProcessStdioController, type SpawnedProcess } from './kernel-pipe';
 import { LazyFsServer } from './lazy-fs';
+import type { WorkerLike } from './worker-pool';
+import { WatchManager } from './watch-manager';
 import type { ProcessControl } from './process-control';
 import {
   ProcessStdinQueue, buildCrashReport, createInertProcessRecord, createProcessLimitError, hasSpoofedPid, isActiveProcess,
@@ -68,6 +71,8 @@ export class ProcessManager {
   private readonly vfsController: SharedVFSController | undefined;
   private readonly syncChannel: SyncChannelController | undefined;
   private readonly lazyServer: LazyFsServer;
+  /** Kernel-side `fs.watch` bookkeeping (S6.2 AC5). */
+  private readonly watchManager: WatchManager;
   private readonly baseEnv: Record<string, string>;
   private readonly onReleasePorts: ((pid: number) => void) | undefined;
   private readonly builtinCommands: ReadonlySet<string>;
@@ -76,6 +81,11 @@ export class ProcessManager {
   /** Spawns that passed the limit check but are still awaiting a worker (counted toward the cap). */
   private pendingSpawns = 0;
   private readonly entries = new Map<number, ManagedEntry>();
+  /**
+   * Children spawned through `child_process` (S4.4), keyed by child pid with their parent's pid so a
+   * dying parent can take its non-detached children with it (08 §6 AC3).
+   */
+  private readonly childParents = new Map<number, { parentPid: number; reqId: string; detached: boolean }>();
   private readonly crashes: CrashReport[] = [];
   private readonly listeners: { [K in keyof EventMap]: Set<(e: EventMap[K]) => void> } = {
     'process-start': new Set(),
@@ -96,6 +106,11 @@ export class ProcessManager {
     this.vfsController = opts.vfsController;
     this.syncChannel = opts.syncChannel;
     this.lazyServer = new LazyFsServer({ volume: opts.volume, logger: opts.logger, controller: opts.vfsController });
+    this.watchManager = new WatchManager({
+      volume: opts.volume,
+      registry: opts.watchRegistry ?? new WatchRegistry(opts.volume, { logger: opts.logger }),
+      logger: opts.logger,
+    });
     this.baseEnv = { ...(opts.env ?? {}) };
     this.onReleasePorts = opts.onReleasePorts;
     this.builtinCommands = new Set(opts.builtinCommands ?? []);
@@ -135,6 +150,11 @@ export class ProcessManager {
     return [...this.entries.values()].map((e) => e.record);
   }
 
+  /** Live `fs.watch` count for a process (diagnostics, S6.2 AC5). */
+  watchCount(pid: number): number {
+    return this.watchManager.countFor(pid);
+  }
+
   /** Returns the kernel `FdTable` for an active process, or `undefined` after exit. */
   fdTable(pid: number): FdTable | undefined {
     const entry = this.entries.get(pid);
@@ -153,13 +173,75 @@ export class ProcessManager {
     return resolveCommand(this.volume, command, { cwd, env, isShellCaller: opts?.isShellCaller, builtinCommands: this.builtinCommands });
   }
 
-  /** SyncChannel handlers owned by `ProcessManager` (`stdin-read-sync`). */
+  /**
+   * SyncChannel handlers owned by `ProcessManager`.
+   *
+   * These are the calls that need per-process kernel state: `stdin-read-sync` (this process's stdin
+   * queue) and the `fd-*` family (this process's `FdTable`). Descriptor identity must live here so an
+   * open file survives `unlink`/`rename` as it does on Linux (10 §4).
+   */
   createSyncHandlers(): SyncHandlers {
+    /** The caller's descriptor table, or `EBADF` if the process has none. */
+    const table = (pid: number): FdTable => {
+      const fds = this.fdTable(pid);
+      if (!fds) throw systemError('EBADF', 'fd');
+      return fds;
+    };
     return {
+      /**
+       * `spawn-sync` (08 §6): run a child to completion and return its buffered output.
+       *
+       * The worker is blocked inside `Atomics.wait` for the duration, which is exactly Node's
+       * `execSync` contract. `SyncChannelClient` polls `interruptFlag` so Ctrl-C abandons it with
+       * `EINTR`.
+       */
+      'spawn-sync': async (call, { pid }) => {
+        const spawned = await this.spawn(call.command, call.args, {
+          ppid: pid,
+          ...(call.opts.cwd === undefined ? {} : { cwd: call.opts.cwd }),
+          ...(call.opts.env === undefined ? {} : { env: call.opts.env }),
+          ...(call.opts.detached === undefined ? {} : { detached: call.opts.detached }),
+        });
+        // Drain both streams concurrently: awaiting one before reading the other would deadlock a
+        // child that fills the other's pipe buffer.
+        const [out, err] = await Promise.all([drain(spawned.stdout), drain(spawned.stderr)]);
+        const code = await spawned.exit;
+        // The reply is JSON (07 §4). A `Uint8Array` would stringify as `{"0":..}` and come back
+        // empty, so the bytes travel as a number array.
+        return { code, stdout: [...out], stderr: [...err] };
+      },
       'stdin-read-sync': (call, { pid }) => {
         const entry = this.entries.get(pid);
         return entry && isActiveProcess(entry.record.status) ? entry.stdinQueue.readSync(call.maxBytes) : new Uint8Array(0);
       },
+      /**
+       * `fs.watch`: registers and returns the id. Changes arrive later as `fs-events`, so the call
+       * itself only blocks for the duration of the path lookup.
+       */
+      'watch-register': (call, { pid }) => {
+        const entry = this.entries.get(pid);
+        if (!entry) throw systemError('EBADF', 'watch', call.path);
+        WatchManager.assertExists(this.volume, call.path);
+        const watchId = this.watchManager.register(pid, call.path, call.recursive, call.persistent, entry.record.worker);
+        return { watchId };
+      },
+      'watch-unregister': (call, { pid }) => {
+        this.watchManager.unregister(pid, call.watchId);
+        return { ok: true };
+      },
+      'fd-open': (call, { pid }) => ({ fd: table(pid).open(call.path, call.flags as never, call.mode) }),
+      'fd-close': (call, { pid }) => {
+        table(pid).close(call.fd);
+        return { ok: true };
+      },
+      'fd-read-all': (call, { pid }) => table(pid).readAll(call.fd),
+      'fd-write': (call, { pid }) => ({ written: table(pid).write(call.fd, call.data, call.position) }),
+      'fd-truncate': (call, { pid }) => {
+        table(pid).truncate(call.fd, call.len);
+        return { ok: true };
+      },
+      'fd-fstat': (call, { pid }) => table(pid).fstat(call.fd),
+      'fd-path': (call, { pid }) => ({ path: table(pid).pathOf(call.fd) }),
     };
   }
 
@@ -207,6 +289,7 @@ export class ProcessManager {
     const fds = new FdTable(this.volume, { pid, uid: 1000, umask: 0o022, cwd });
 
     if (resolved === null) {
+      opts.ipcPort?.close();
       const record = createInertProcessRecord({ pid, ppid, pgid, command, args, cwd, env, isShell, persistent, isWorkerThread });
       const entry: ManagedEntry = {
         record, pooled: null, controlObj: null, stdio, fds,
@@ -257,6 +340,10 @@ export class ProcessManager {
       type: 'exec', pid, ppid, pgid, command: resolved, args: [...args], cwd, env, isShell, persistent, isWorkerThread,
     };
     if (opts.terminal) execMsg.terminal = opts.terminal;
+    if (opts.ipcPort) {
+      execMsg.ipcPort = opts.ipcPort;
+      transfer.push(opts.ipcPort);
+    }
     if (lazyWorkerPort) {
       execMsg.lazyFsPort = lazyWorkerPort;
       transfer.push(lazyWorkerPort);
@@ -336,6 +423,20 @@ export class ProcessManager {
         break;
       case 'vfs-remap-ack':
         this.bridge?.ackRemap(msg.generation);
+        break;
+      case 'spawn-child':
+        void this.spawnChild(record.pid, msg.reqId, msg.command, msg.args, msg.opts);
+        break;
+      case 'child-stdin': {
+        const child = this.entries.get(msg.childPid);
+        if (child && isActiveProcess(child.record.status)) {
+          if (msg.data) sendStdin(child.record.worker, child.stdinQueue, child.controlObj, msg.data);
+          if (msg.eof) sendStdinEof(child.record.worker, child.stdinQueue, child.controlObj);
+        }
+        break;
+      }
+      case 'child-kill':
+        this.kill(msg.childPid, msg.signal as ProcessSignal);
         break;
       case 'log':
         this.log.log(msg.level, msg.msg, msg.data, record.pid);
@@ -431,6 +532,102 @@ export class ProcessManager {
     this.finalizeProcess(entry, 'crashed', 1, null);
   }
 
+  /**
+   * `spawn-child` (08 §6, S4.4): spawn on behalf of a guest, stream its output back as `child-*`
+   * frames, and report the pid or the error through `child-spawned`.
+   *
+   * `stdio: 'inherit'` writes straight to the parent's streams so ordering is preserved (AC4);
+   * `'ignore'` drops output; the default `'pipe'` forwards to the parent as `child-stdout`/`-stderr`.
+   */
+  private async spawnChild(parentPid: number, reqId: string, command: string, args: readonly string[], opts: ChildSpawnOptions): Promise<void> {
+    const parent = this.entries.get(parentPid);
+    if (!parent || !isActiveProcess(parent.record.status)) {
+      this.postTo(parent?.record.worker, { type: 'child-spawned', reqId, error: errorToJSON(novaError('ERR_INTERNAL', { detail: `parent process ${parentPid} is not running` })) });
+      return;
+    }
+    // `fork` (08 §6): one MessageChannel, child end on `exec`, parent end on `child-spawned`.
+    let childPort: MessagePort | undefined;
+    let parentPort: MessagePort | undefined;
+    if (opts.ipc) {
+      const channel = new MessageChannel();
+      childPort = channel.port1;
+      parentPort = channel.port2;
+    }
+    let childPid: number;
+    try {
+      const spawned = await this.spawn(command, args, {
+        ppid: parentPid,
+        ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }),
+        ...(opts.env === undefined ? {} : { env: opts.env }),
+        ...(opts.detached === undefined ? {} : { detached: opts.detached }),
+        ...(opts.shell === undefined ? {} : { isShell: opts.shell }),
+        ...(childPort ? { ipcPort: childPort } : {}),
+      });
+      childPid = spawned.pid;
+      this.childParents.set(childPid, { parentPid, reqId, detached: opts.detached ?? false });
+      this.postTo(
+        parent.record.worker,
+        parentPort ? { type: 'child-spawned', reqId, childPid, ipcPort: parentPort } : { type: 'child-spawned', reqId, childPid },
+        parentPort ? [parentPort] : undefined,
+      );
+
+      const mode = opts.stdio ?? 'pipe';
+      const reader = spawned.stdout.getReader();
+      const errReader = spawned.stderr.getReader();
+      const forward = async (
+        r: ReadableStreamDefaultReader<Uint8Array>,
+        onChunk: (chunk: Uint8Array) => void,
+      ): Promise<void> => {
+        for (;;) {
+          const { done, value } = await r.read();
+          if (done) return;
+          onChunk(value);
+        }
+      };
+      // `child-exit` waits until both pipes have been forwarded. Otherwise a fast child can exit
+      // before its last stdout chunk is posted, and `exec`'s callback observes an empty buffer.
+      let drained: Promise<void>;
+      if (mode === 'pipe') {
+        drained = Promise.all([
+          forward(reader, (chunk) => this.postTo(parent.record.worker, { type: 'child-stdout', childPid, data: chunk })),
+          forward(errReader, (chunk) => this.postTo(parent.record.worker, { type: 'child-stderr', childPid, data: chunk })),
+        ]).then(() => undefined);
+      } else if (mode === 'inherit') {
+        drained = Promise.all([
+          forward(reader, (chunk) => parent.stdio.pushStdout(chunk)),
+          forward(errReader, (chunk) => parent.stdio.pushStderr(chunk)),
+        ]).then(() => undefined);
+      } else {
+        routerCancel(reader);
+        routerCancel(errReader);
+        drained = Promise.resolve();
+      }
+
+      void (async () => {
+        const code = await spawned.exit;
+        await drained;
+        this.childParents.delete(childPid);
+        // A detached child still reports exit while the parent is alive; `postTo` ignores a parent
+        // that has already gone.
+        this.postTo(parent.record.worker, { type: 'child-exit', childPid, code: code ?? null, signal: null });
+      })();
+    } catch (err) {
+      childPort?.close();
+      parentPort?.close();
+      this.postTo(parent.record.worker, { type: 'child-spawned', reqId, error: errorToJSON(err) });
+    }
+  }
+
+  /** Posts to a worker, swallowing "already terminated" so exit paths stay simple. */
+  private postTo(worker: WorkerLike | undefined, msg: KernelToWorker, transfer?: Transferable[]): void {
+    if (!worker) return;
+    try {
+      worker.postMessage(msg, transfer);
+    } catch {
+      // The process is gone; nothing to tell it.
+    }
+  }
+
   private finalizeProcess(
     entry: ManagedEntry,
     terminalStatus: 'exited' | 'killed' | 'crashed',
@@ -465,6 +662,7 @@ export class ProcessManager {
     }
 
     entry.fds.closeAll();
+    this.watchManager.releaseAll(record.pid);
     entry.detachLazy?.();
     entry.detachLazy = null;
     this.bridge?.removeWorker(record.pid);
@@ -494,4 +692,29 @@ export class ProcessManager {
     }
     this.pool.dispose();
   }
+}
+
+/** Reads a `ReadableStream` to completion. */
+async function drain(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.byteLength;
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
+}
+
+/** Cancels a reader whose output is deliberately discarded (`stdio: 'ignore'`). */
+function routerCancel(reader: ReadableStreamDefaultReader<Uint8Array>): void {
+  void reader.cancel().catch(() => undefined);
 }

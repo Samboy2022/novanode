@@ -217,8 +217,13 @@ export abstract class StripperBase {
     const close = matchBracket(this.toks, i);
     const prev = this.v(i - 1);
     const callLike = this.prevIsExprEnd(i) && prev !== 'async';
+    // A catch **clause** has a parameter list (`try {} catch (e) {}`). A `.catch(handler)` call does
+    // not: its parens hold arguments, and treating them as parameters makes the stripper choke on the
+    // arrow function that is usually there (`p.catch((e: Error) => …)`). The `.` is what tells them
+    // apart, since a clause can never be preceded by member access.
+    const isCatchClause = prev === 'catch' && this.v(i - 2) !== '.';
     const arrow = this.arrowAfterParen(i, !callLike && prev !== '?');
-    if (arrow >= 0 || prev === 'catch') {
+    if (arrow >= 0 || isCatchClause) {
       this.params(i, close);
       if (arrow > close) this.blank(close, arrow);
       return arrow >= 0 ? arrow : close;

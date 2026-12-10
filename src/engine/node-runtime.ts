@@ -57,6 +57,12 @@ export interface NodeRuntimeHost {
   logger?: Logger;
   /** Called with the engine once created (diagnostics, crash reports). */
   onEngine?: (engine: ScriptEngine) => void;
+  /**
+   * Builtin registry to use (the worker supplies one with the Phase 6 polyfills registered).
+   * When absent, only the Phase 5 core builtins are available — the engine must not import
+   * `src/polyfills`, which would be a cycle (polyfills → engine/builtins).
+   */
+  builtins?: BuiltinRegistry;
 }
 
 /** Runs `node <args>` in this worker. Resolves once the entry ran (the loop keeps going). */
@@ -92,7 +98,9 @@ export async function runNode(host: NodeRuntimeHost, args: readonly string[]): P
     fs: host.fs,
     cwd: () => proc.cwd(),
     home: proc.env.HOME,
-    builtins: registerCoreBuiltins(new BuiltinRegistry(), { process: proc, cwd: () => proc.cwd(), global: scope, buffer: scope.Buffer }),
+    builtins:
+      host.builtins ??
+      registerCoreBuiltins(new BuiltinRegistry(), { process: proc, cwd: () => proc.cwd(), global: scope, buffer: scope.Buffer }),
     cache: host.cache,
     tsFallback: host.tsFallback,
     conditions: inv.conditions,

@@ -6,6 +6,13 @@
     "checkJs": true,
     "types": ["node"]
   },
-  "include": ["tests/**/*.ts", "scripts/**/*.ts", "scripts/**/*.mjs", "*.config.ts", "src/shared/globals.d.ts"],
+  "include": [
+    "tests/**/*.ts",
+    "scripts/**/*.ts",
+    "scripts/**/*.mjs",
+    "*.config.ts",
+    "src/shared/globals.d.ts",
+    "src/polyfills/vendor/*.d.ts"
+  ],
   "exclude": ["tests/fixtures/**", "tests/browser/**"]
 }

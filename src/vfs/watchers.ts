@@ -63,7 +63,10 @@ export class WatchRegistry {
     opts: { logger: Logger; schedule?: (fn: () => void) => void },
   ) {
     this.log = opts.logger.child('vfs.watch');
-    this.schedule = opts.schedule ?? queueMicrotask;
+    // Bind the host `queueMicrotask`: calling it as `this.schedule()` gives it a non-global receiver,
+    // which browsers reject with "TypeError: Illegal invocation" (and the flush then never runs, so
+    // no watcher ever fires).
+    this.schedule = opts.schedule ?? ((fn: () => void) => queueMicrotask(fn));
     this.off = volume.on('op', (_op, result, seq) => this.onChanges(result.changes, seq));
   }
 

@@ -14,6 +14,8 @@ export const NODE_VERSIONS = { node: '22.12.0', v8: '12.4.254', uv: '1.49.0', mo
 export const NODE_PLATFORM = 'linux';
 export const NODE_ARCH = 'x64';
 export const NODE_EXEC_PATH = '/usr/local/bin/node';
+/** `process.versions.novanode` — the runtime's own package version (10 §3). */
+export const NOVANODE_VERSION = '0.1.0';
 export const NPM_USER_AGENT = 'npm/10.9.0 node/v22.12.0 novanode';
 
 // ── Processes (08, 02 FR-4) ─────────────────────────────────────────────────────────────────

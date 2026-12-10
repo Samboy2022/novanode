@@ -122,7 +122,22 @@ export type SyncCall =
   | { kind: 'spawn-sync'; command: string; args: string[]; opts: ChildSpawnOptions }
   | { kind: 'stdin-read-sync'; maxBytes: number }
   | { kind: 'watch-register'; path: string; recursive: boolean; persistent: boolean }
-  | { kind: 'resolve-lazy-sync'; path: string };
+  | { kind: 'watch-unregister'; watchId: number }
+  | { kind: 'resolve-lazy-sync'; path: string }
+  /**
+   * Kernel `FdTable` operations (10 §4). Descriptor **identity** must live in the kernel so an open
+   * file survives `unlink`/`rename` as it does on Linux; the worker keeps the cheap read path
+   * (`SharedVFSReader`, no message) and only comes here for what needs the inode.
+   */
+  | { kind: 'fd-open'; path: string; flags: string; mode?: number }
+  | { kind: 'fd-close'; fd: number }
+  /** The inode's whole content, for when the path no longer resolves (unlinked while open). */
+  | { kind: 'fd-read-all'; fd: number }
+  | { kind: 'fd-write'; fd: number; data: Uint8Array; position: number | null }
+  | { kind: 'fd-truncate'; fd: number; len: number }
+  /** The inode's current path (it changes on `rename` while open). */
+  | { kind: 'fd-path'; fd: number }
+  | { kind: 'fd-fstat'; fd: number };
 
 /** Non-blocking kernel calls answered with `async-result` (08 §8.2). */
 export type AsyncCall =
@@ -201,7 +216,7 @@ export type KernelToWorker =
   | { type: 'ws-close'; connId: string; code: number; reason: string }
   | { type: 'child-stdout' | 'child-stderr'; childPid: number; data: Uint8Array }
   | { type: 'child-exit'; childPid: number; code: number | null; signal: string | null }
-  | { type: 'child-spawned'; reqId: string; childPid?: number; error?: NovaErrorJSON }
+  | { type: 'child-spawned'; reqId: string; childPid?: number; error?: NovaErrorJSON; ipcPort?: MessagePort }
   | { type: 'npm-progress'; jobId: string; progress: InstallProgress }
   | { type: 'npm-done'; jobId: string; result?: InstallResult; error?: NovaErrorJSON }
   | { type: 'async-result'; callId: number; result?: unknown; error?: NovaErrorJSON };
