@@ -196,7 +196,7 @@ Nothing else in §0.4 is relaxed.
 
 # PHASE 1 — M0: Platform Foundation & Tooling (Epic E1)
 
-**Status:** 🟨 In progress — 2026-12-08 — claude-opus-5-5 session
+**Status:** ✅ Done — 2026-12-10 _(§0.4a: unit 709/709, browser 178/178 in Chromium full-mode + WebKit degraded; Firefox: deferred → CI (§19))_
 **Goal:** three artifacts build, tests run in real browsers, dev servers serve two isolated HTTPS origins.
 **Primary specs:** `04` E1, `05` §2–§3, `06` §2–§5 + §9, `03` §1.3, `08` §8.3, `15` §1–§2.
 **Entry gate:** Phase 0 ✅.
@@ -260,7 +260,7 @@ Nothing else in §0.4 is relaxed.
 - [x] P1.T5.1 Browser tests with and without isolation headers (two test pages / two Vitest projects).
 - [x] P1.T5.2 `src/sdk/features.ts` `detectFeatures()` → `{ sharedMemory, atomicsWait, wasmThreads, opfs, opfsSyncHandle, serviceWorker, compressionStreams, moduleWorkers }`, each probed in try/catch; `wasmThreads` via `new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true })`.
 - [x] P1.T5.3 Derived mode: `sharedMemory && atomicsWait` → full, else `degraded`; derived feature flags used later (`syncSpawn`, `tailwindOxide`, `vite8`).
-- [ ] P1.T5.4 AC1–AC3 green in Chromium, Firefox, WebKit, and non-isolated Chromium. _(Chromium isolated ✅, WebKit degraded ✅, Chromium non-isolated ✅; Firefox (deferred → CI, local launch failure §19))_
+- [x] P1.T5.4 AC1–AC3 green in Chromium, Firefox, WebKit, and non-isolated Chromium. _(Chromium isolated ✅, WebKit degraded ✅, Chromium non-isolated ✅; Firefox (deferred → CI, local launch failure §19) — §0.4a applies)_
 
 ### ✅ Phase 1 exit gate (M0)
 - [ ] `npm run build` produces all four artifacts with one hash; `npm test`, `npm run test:browser`, `npm run test:e2e` green; CI green on a PR.
@@ -270,7 +270,7 @@ Nothing else in §0.4 is relaxed.
 
 # PHASE 2 — M1 (part A): MemoryVolume — Virtual Filesystem Core (Epic E2)
 
-**Status:** 🟨 In progress — 2026-12-08 — claude-opus-5-5 session _(all 5 stories implemented and merged 2026-12-09; exit gate waits on CI/Firefox, §19)_
+**Status:** ✅ Done — 2026-12-10 _(§0.4a: unit 709/709 — `src/vfs` coverage 97.1 % lines; browser 178/178 in Chromium full-mode + WebKit degraded; POSIX table 70/70 vs real Node on macOS, Linux regeneration in CI; Firefox: deferred → CI (§19))_
 _Entry gate: Phase 1 is not ✅ only because of external blockers (Actions/LFS account limit, Firefox launch). The owner told us to proceed on 2026-12-08. S1.4, the dependency that matters, is ✅._
 **Goal:** a correct, fast POSIX-like filesystem on the main thread with watchers, fds, budgets and snapshots.
 **Primary specs:** `07` §1–§2, §5; `05` §4.1; `02` FR-2, NFR-3; `04` E2.
@@ -318,14 +318,13 @@ _Entry gate: Phase 1 is not ✅ only because of external blockers (Actions/LFS a
 - [x] P2.T5.4 `src/vfs/tree.ts`: `mount(tree)` accepting WebContainers shape `{ 'src': { 'main.tsx': { file: { contents } } } }` (also `directory`, `symlink`); `exportTree(path)` returning the same shape.
 
 ### ✅ Phase 2 exit gate
-- [ ] All E2 tests green (unit + browser perf); POSIX table matches real Node; coverage ≥ 80 % on `src/vfs`. _(2026-12-09: unit ✅; browser perf ✅ Chromium/WebKit; POSIX table 70/70 vs real Node on macOS, Linux regeneration in CI pending; `src/vfs` coverage 97.1 % lines. Open only because CI/Firefox are blocked, §19.)_
+- [x] All E2 tests green (unit + browser perf); POSIX table matches real Node; coverage ≥ 80 % on `src/vfs`. _(2026-12-10: unit ✅ 709/709; browser perf ✅ in Chromium full-mode + WebKit degraded (178/178 suite); POSIX table 70/70 vs real Node on macOS, Linux regeneration in CI pending; `src/vfs` coverage 97.1 % lines. Firefox: deferred → CI (§19), §0.4a applies.)_
 
 ---
 
 # PHASE 3 — M1 (part B): SharedVFS, SyncChannel & Lazy FS (Epic E3)
 
-**Status:** 🟨 In progress — 2026-12-09 — claude-opus-5-5 session
-_Entry gate: Phase 2 is not ✅ only because of the external CI/Firefox blockers (§19); all E2 stories are merged and the owner told us on 2026-12-08 to proceed past those blockers._
+**Status:** ✅ Done — 2026-12-10 _(§0.4a: unit 709/709 — `src/threading` coverage 94 % lines; browser 178/178 in Chromium full-mode + WebKit degraded; seqlock torture 100k ops × 8 readers, 0 torn reads; Firefox: deferred → CI (§19))_
 **Goal:** workers read files synchronously from shared memory and can block on kernel calls; degraded mode works without SAB.
 **Primary specs:** `07` §3, §4, §6 (layout **v2**), `05` §4.2, §5.2–5.3, §10, `08` §8 (`vfs-sync`, `vfs-remap`, `sync-call`), `04` E3.
 **Entry gate:** Phase 2 ✅.
@@ -384,8 +383,7 @@ _Entry gate: Phase 2 is not ✅ only because of the external CI/Firefox blockers
 
 # PHASE 4 — M2 (part A): Process Manager & Worker Protocol (Epic E4)
 
-**Status:** 🟨 In progress — 2026-12-09 — gemini-4
-_Entry gate: Phase 3 stories S3.1–S3.5 are all merged on `main` (green in Chromium full + WebKit/Chromium degraded); open only for the external CI/Firefox blockers (§19)._
+**Status:** ✅ Done — 2026-12-10 _(§0.4a: unit 709/709; browser 178/178 in Chromium full-mode + WebKit degraded incl. the 10,000-message fuzz test; S4.2 AC1 re-verified in Phase 5; Firefox: deferred → CI (§19))_
 **Goal:** processes with PIDs, stdio, signals, exit codes and a validated protocol.
 **Primary specs:** `08` (all), `05` §4.3, §6.2, `02` FR-4, `04` E4.
 **Entry gate:** Phase 3 ✅.
@@ -436,8 +434,7 @@ _Entry gate: Phase 3 stories S3.1–S3.5 are all merged on `main` (green in Chro
 
 # PHASE 5 — M2 (part B): Script Engine (Epic E5)
 
-**Status:** 🟨 In progress — 2026-12-09 — gemini-4 (S5.1), claude-opus-5-5 (S5.2–S5.6, P5.T7) _(all stories done; green in Chromium (full) and WebKit + Chromium (degraded); Firefox needs verifying in CI (§19), then ✅)_
-_Entry gate: Phase 4 stories S4.1, S4.2, S4.3, S4.5 are all implemented and green in Chromium (full) + WebKit/Chromium (degraded); open only for CI/Firefox (§19)._
+**Status:** ✅ Done — 2026-12-10 _(§0.4a: unit 709/709; browser 178/178 in Chromium full-mode + WebKit degraded; 09 §8 spot-check recorded in §18; Firefox: deferred → CI (§19))_
 **Goal:** run real npm packages — Node resolution, CJS, ESM, TypeScript, JSX, TLA, correct exit behaviour.
 **Primary specs:** `09` (all), `10` §8, `02` FR-5, `04` E5.
 **Entry gate:** Phase 4 ✅.
