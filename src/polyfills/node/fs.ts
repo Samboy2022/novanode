@@ -38,6 +38,15 @@ export interface ReadFileOptions {
 const CHARD_DEVICES = new Set(['/dev/null', '/dev/zero', '/dev/urandom', '/dev/random']);
 
 /**
+ * `/proc/self/*` entries that are generated on read (10 §4).
+ *
+ * They must be synthesised rather than stored: their content is the *calling process's* state, which
+ * a shared volume cannot hold. Node's own consumers of these are tooling that reports the process
+ * environment (`/proc/self/environ`) or its cwd (`/proc/self/cwd`), which is exactly what is answered.
+ */
+const PROC_SELF_FILES = new Set(['/proc/self/cwd', '/proc/self/environ', '/proc/self/status', '/proc/self/cmdline']);
+
+/**
  * Builds `node:fs`.
  *
  * The callback forms are installed for every `*Sync` method that has a documented async
@@ -51,14 +60,73 @@ export function createFsBuiltin(host: FsHost, sharedWatchers?: WorkerWatcherRegi
   const watchers = sharedWatchers ?? new WorkerWatcherRegistry(() => host.sync);
 
   // ── special files (10 §4) ───────────────────────────────────────────────────────────────
+  /**
+   * Content of a character device or generated `/proc/self` entry, or `null` for a real path.
+   *
+   * `/dev/stdin|stdout|stderr` are deliberately *not* readable as files: they are the live stdio
+   * streams, and reading them through `readFileSync` would silently return the wrong bytes. A package
+   * that wants them uses the fd (0/1/2), which works.
+   */
   const readSpecial = (path: string): Uint8Array | null => {
     const abs = path.startsWith('/') ? path : `/${path}`;
+    if (PROC_SELF_FILES.has(abs)) return procFile(abs);
     if (!CHARD_DEVICES.has(abs)) return null;
     if (abs === '/dev/null' || abs === '/dev/zero') return new Uint8Array(0);
     // /dev/urandom: 64 KiB of CSPRNG output, the amount a `readFileSync` caller can plausibly want.
     const bytes = new Uint8Array(65_536);
     crypto.getRandomValues(bytes);
     return bytes;
+  };
+
+  /** Generates one `/proc/self/*` file from this process's live state. */
+  const procFile = (abs: string): Uint8Array => {
+    const proc = host.process as unknown as {
+      pid?: number;
+      ppid?: number;
+      argv?: string[];
+      env?: Record<string, string>;
+      uid?: number;
+    };
+    switch (abs) {
+      case '/proc/self/cwd':
+        return new TextEncoder().encode(host.cwd());
+      case '/proc/self/cmdline':
+        return new TextEncoder().encode((proc.argv ?? ['node']).join('\0'));
+      case '/proc/self/environ': {
+        // Linux format: NUL-separated KEY=VALUE pairs.
+        const env = proc.env ?? {};
+        return new TextEncoder().encode(Object.entries(env).map(([k, v]) => `${k}=${v}`).join('\0'));
+      }
+      default:
+        return new TextEncoder().encode(
+          [
+            `Name:\tnode`,
+            `State:\tR (running)`,
+            `Pid:\t${proc.pid ?? 0}`,
+            `PPid:\t${proc.ppid ?? 1}`,
+            `Uid:\t${proc.uid ?? 1000}\t${proc.uid ?? 1000}\t${proc.uid ?? 1000}\t${proc.uid ?? 1000}`,
+            `Gid:\t1000\t1000\t1000\t1000`,
+            `Threads:\t1`,
+            '',
+          ].join('\n'),
+        );
+    }
+  };
+
+  /**
+   * `stat` for a generated file: report a small regular file with the current time, because the
+   * virtual volume has no `/proc` entries to stat.
+   */
+  const statSpecial = (path: string): Stats | null => {
+    const abs = path.startsWith('/') ? path : `/${path}`;
+    if (!PROC_SELF_FILES.has(abs) && !CHARD_DEVICES.has(abs)) return null;
+    const size = readSpecial(path)?.byteLength ?? 0;
+    return new Stats({
+      mode: CHARD_DEVICES.has(abs) ? 0o020666 : 0o100444,
+      size,
+      ino: 0,
+      mtimeMs: Date.now(),
+    });
   };
 
   const readFileSync = (path: string, opts?: ReadFileOptions | string): Uint8Array | string => {
@@ -101,6 +169,8 @@ export function createFsBuiltin(host: FsHost, sharedWatchers?: WorkerWatcherRegi
     appendFileSync: (path: string, data: Uint8Array | string, opts?: { mode?: number }) => core.appendFileSync(path, data, opts ?? {}),
     existsSync: (path: string) => core.existsSync(path),
     statSync: (path: string, opts?: { bigint?: boolean; throwIfNoEntry?: boolean }) => {
+      const special = statSpecial(path);
+      if (special) return opts?.bigint === true ? new BigIntStats(special) : special;
       if (opts?.throwIfNoEntry === false) {
         try {
           return core.statSync(path, opts.bigint === true);

@@ -22,6 +22,7 @@ import { createConsoleBuiltin, type ConsoleHost } from './node/console';
 import { createCryptoBuiltin } from './node/crypto';
 import { createDnsBuiltin } from './node/dns';
 import { createEventsBuiltin } from './node/events';
+import { createAsyncHooks, createReadlineBuiltin, createReadlinePromises, createV8Builtin } from './node/extras';
 import { createFsBuiltin } from './node/fs';
 import type { WorkerWatcherRegistry } from './node/fs-watch';
 import { fsConstants } from './node/fs-constants';
@@ -126,6 +127,10 @@ export function registerNodePolyfills(registry: BuiltinRegistry, host: PolyfillH
       return host.sync;
     },
     cwd: () => host.cwd(),
+    get process() {
+      // The generated `/proc/self/*` entries read the live process (10 §4).
+      return host.process as unknown as FsView['process'];
+    },
   };
   let fsBuiltin: Record<string, unknown> | undefined;
   let fsPromises: Record<string, unknown> | undefined;
@@ -143,6 +148,14 @@ export function registerNodePolyfills(registry: BuiltinRegistry, host: PolyfillH
     fsBuiltin.promises = fsPromises;
     return fsBuiltin;
   };
+
+  // `readline` drives the live stdio streams, so it reads them through the process object at call
+  // time (a pooled worker's streams are the same objects, but `isTTY` changes per spawn).
+  const readlineHost = (): Parameters<typeof createReadlineBuiltin>[0] => ({
+    ...host,
+    stdin: host.process.stdin as never,
+    stdout: host.process.stdout as never,
+  });
 
   const url = createUrlModule();
   const util = createUtilBuiltin(host as UtilHost);
@@ -176,6 +189,10 @@ export function registerNodePolyfills(registry: BuiltinRegistry, host: PolyfillH
       getFs();
       return fsPromises;
     })
+    .register('async_hooks', () => createAsyncHooks())
+    .register('readline', () => createReadlineBuiltin(readlineHost()))
+    .register('readline/promises', () => createReadlinePromises(readlineHost()))
+    .register('v8', () => createV8Builtin())
     .register('os', () => createOsBuiltin({ ...host, memoryBudgetMb: host.memoryBudgetMb }))
     .register('path', () => path)
     .register('path/posix', () => path.posix)

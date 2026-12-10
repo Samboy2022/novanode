@@ -34,6 +34,8 @@ export interface FsView {
   readonly vfs: WorkerVFS | undefined;
   readonly sync: SyncChannelClient | undefined;
   cwd(): string;
+  /** The live process, for the generated `/proc/self/*` files (10 §4). */
+  readonly process?: { pid?: number; ppid?: number; argv?: string[]; env?: Record<string, string> } | undefined;
 }
 
 /** @deprecated alias kept for call sites that pass a plain object in tests. */
