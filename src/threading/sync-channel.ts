@@ -93,7 +93,7 @@ export class SyncChannelController {
   private readonly i32: Int32Array;
   private readonly u8: Uint8Array;
   private readonly log: Logger;
-  private readonly handlers: SyncHandlers;
+  private handlers: SyncHandlers;
   private readonly chunkTimeoutMs: number;
   /** Calls dropped because their handle was stale (tests, diagnostics). */
   staleDropped = 0;
@@ -105,6 +105,18 @@ export class SyncChannelController {
     this.log = opts.logger.child('sync-channel');
     this.handlers = opts.handlers;
     this.chunkTimeoutMs = opts.chunkTimeoutMs ?? SYNC_VFS_TIMEOUT_MS;
+  }
+
+  /**
+   * Adds handlers after construction.
+   *
+   * Needed because the handler set is owned by more than one subsystem and their lifetimes differ: the
+   * VFS handlers exist as soon as the volume does, while the `fd-*` and child handlers live on the
+   * `ProcessManager`, which is created later (and, in tests, after the channel). Merging keeps the
+   * single `SyncChannelController` the workers see while letting each owner register its own calls.
+   */
+  mergeHandlers(extra: SyncHandlers): void {
+    this.handlers = { ...this.handlers, ...extra };
   }
 
   /** True if `handle` still names a pending request (generation matches, 07 §4.2 step 4). */

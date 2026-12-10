@@ -5,7 +5,7 @@
  * Each wraps the vendored Node-era package so behaviour matches, adding only the Node 22 surface the
  * package itself does not expose (`querystring.escape/unescape`, `node:constants`).
  */
-import * as punycodeVendor from 'punycode';
+import * as punycodeVendor from 'punycode/';
 import * as querystringVendor from 'querystring-es3';
 import { StringDecoder } from 'string_decoder';
 

@@ -8,7 +8,16 @@ import * as nodeCrypto from 'node:crypto';
 import * as nodeZlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { createCryptoBuiltin } from '../../../src/polyfills/node/crypto';
-import { crc32, createZlibBuiltin, deflateSync, gzipSync, gunzipSync, inflateSync, zlibConstants } from '../../../src/polyfills/node/zlib';
+import {
+  brotliDecompressAsync,
+  crc32,
+  createZlibBuiltin,
+  deflateSync,
+  gzipSync,
+  gunzipSync,
+  inflateSync,
+  zlibConstants,
+} from '../../../src/polyfills/node/zlib';
 import { md5 } from '../../../src/polyfills/node/md5';
 import type { PolyfillHost } from '../../../src/polyfills';
 
@@ -195,15 +204,27 @@ describe('S6.5 zlib', () => {
     expect(zlibConstants.Z_BEST_COMPRESSION).toBe(9);
   });
 
-  it('AC10: brotli decompression works and compression is loud until the WASM encoder lands', () => {
+  it('AC10: brotli decodes through the platform in async form; the sync form is loud', async () => {
     const text = enc('brotli payload '.repeat(20));
-    // Decompress what Node compressed (Node has the real brotli encoder).
+    // Node's own brotli encoder produces the reference bytes.
     const compressed = new Uint8Array(nodeZlib.brotliCompressSync(text));
-    expect(new TextDecoder().decode((zlib.brotliDecompressSync as unknown as (d: Uint8Array) => Uint8Array)(compressed))).toBe(
-      new TextDecoder().decode(text),
-    );
-    // Compression is P1 (10 §7): it must say so rather than pretend. The catalogue keeps the advice
-    // in `hint`, so that is what is asserted (golden rule 6: loud, with guidance).
+
+    // The browser has no synchronous brotli decoder (the `brotli` npm package is an Emscripten Node
+    // build and cannot load in a worker), so the sync form must say so with guidance.
+    try {
+      (zlib.brotliDecompressSync as unknown as (d: Uint8Array) => Uint8Array)(compressed);
+      throw new Error('should have thrown');
+    } catch (err) {
+      const e = err as { code: string; hint?: string };
+      expect(e.code).toBe('ERR_NOT_SUPPORTED_IN_BROWSER');
+      expect(e.hint).toMatch(/stream-only/);
+    }
+
+    // The async form is the platform's real decoder, so the output is byte-identical.
+    const out = await brotliDecompressAsync(compressed);
+    expect(new TextDecoder().decode(out)).toBe(new TextDecoder().decode(text));
+
+    // Compression is P1 (10 §7): loud, with the reason in `hint`.
     try {
       (zlib.brotliCompressSync as unknown as () => void)();
       throw new Error('should have thrown');

@@ -11,7 +11,7 @@
  * - `domainToASCII` / `domainToUnicode` via the vendored `punycode`, matching Node's IDNA behaviour
  *   for the cases packages hit (they call it to normalise a hostname, not to validate IDN).
  */
-import * as punycodeVendor from 'punycode';
+import * as punycodeVendor from 'punycode/';
 import { createPosixPath } from '../../shared/path';
 
 /** Minimal shape of the vendored `punycode` module. */

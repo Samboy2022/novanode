@@ -8,9 +8,10 @@
  *
  * Stream factories are wired by {@link attachZlibTransforms} once both modules exist.
  *
- * `brotliCompress` is P1 in 10 §7 and throws loudly; decompression works.
+ * Brotli uses the platform's native `DecompressionStream('brotli')` (the `brotli` npm package is an
+ * Emscripten Node build that cannot load in a worker, and the decoder is stream-only, so only the
+ * async form exists). `brotliCompress` is P1 in 10 §7 and throws loudly.
  */
-import { decompress as brotliDecodeJs } from 'brotli';
 import { deflate, deflateRaw, gzip, inflate, inflateRaw, ungzip } from 'pako';
 import { novaError } from '../../shared/errors';
 import { later } from './schedule';
@@ -150,9 +151,63 @@ export function unzipSync(data: Uint8Array | string): Uint8Array {
   return wrapCodec(() => inflate(bytes));
 }
 
-/** `zlib.brotliDecompressSync`. */
-export function brotliDecompressSync(data: Uint8Array | string): Uint8Array {
-  return wrapCodec(() => new Uint8Array(brotliDecodeJs(toBytes(data)) as Uint8Array));
+/**
+ * `zlib.brotliDecompressSync`.
+ *
+ * The `brotli` npm package is an Emscripten **Node** build (it pulls in `fs`/`path` and cannot load in
+ * a worker), and the platform's brotli decoder (`DecompressionStream('brotli')`) is stream-only, so
+ * there is no synchronous brotli decode available. Rather than ship something that throws
+ * `ReferenceError` at boot, this is a loud `ERR_NOT_SUPPORTED_IN_BROWSER` pointing at the async form
+ * (golden rule 6). `brotliDecompress` below works.
+ */
+export function brotliDecompressSync(_data: Uint8Array | string): Uint8Array {
+  throw novaError('ERR_NOT_SUPPORTED_IN_BROWSER', {
+    api: 'zlib.brotliDecompressSync',
+    hint: 'brotli decoding is stream-only in the browser; use zlib.brotliDecompress (promise/callback) instead',
+  });
+}
+
+/**
+ * `zlib.brotliDecompress` (async): the platform's native brotli `DecompressionStream`.
+ *
+ * This is the real decoder, not a reimplementation, so output is byte-identical to Node's.
+ */
+export async function brotliDecompressAsync(data: Uint8Array): Promise<Uint8Array> {
+  const Ctor = (globalThis as { DecompressionStream?: new (format: string) => DecompressionStream }).DecompressionStream;
+  if (!Ctor) {
+    throw novaError('ERR_NOT_SUPPORTED_IN_BROWSER', {
+      api: 'zlib.brotliDecompress',
+      hint: 'this browser has no DecompressionStream brotli support',
+    });
+  }
+  let stream: DecompressionStream;
+  try {
+    stream = new Ctor('brotli');
+  } catch {
+    throw novaError('ERR_NOT_SUPPORTED_IN_BROWSER', {
+      api: 'zlib.brotliDecompress',
+      hint: "DecompressionStream('brotli') is not supported in this browser",
+    });
+  }
+  const writer = stream.writable.getWriter();
+  void writer.write(data as unknown as BufferSource);
+  void writer.close();
+  const reader = stream.readable.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.byteLength;
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
 }
 
 /** The error for the brotli encoder, which needs a WASM build (P1, 10 §7). */
@@ -201,7 +256,21 @@ export function createZlibBuiltin(): Record<string, unknown> {
     deflateRaw: cbify(deflateRawSync),
     inflateRaw: cbify(inflateRawSync),
     unzip: cbify(unzipSync),
-    brotliDecompress: cbify(brotliDecompressSync),
+    /** Async brotli decode through the platform decoder (there is no sync one, see above). */
+    brotliDecompress: (data: Uint8Array | string, optsOrCb: unknown, maybeCb?: unknown) => {
+      const cb = (typeof optsOrCb === 'function' ? optsOrCb : maybeCb) as Cb | undefined;
+      if (!cb) {
+        const err = new TypeError('The "callback" argument must be of type function');
+        (err as TypeError & { code: string }).code = 'ERR_INVALID_ARG_TYPE';
+        throw err;
+      }
+      later(() => {
+        void brotliDecompressAsync(toBytes(data)).then(
+          (out) => cb(null, out),
+          (err: Error) => cb(err),
+        );
+      });
+    },
   };
 }
 

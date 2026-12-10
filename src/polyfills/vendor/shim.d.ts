@@ -78,7 +78,14 @@ declare module 'querystring-es3' {
   export const escape: (s: string) => string;
 }
 
-declare module 'punycode' {
+/**
+ * The vendored `punycode` package, imported through its **subpath** (`punycode/`).
+ *
+ * The bare specifier resolves to Node's own deprecated builtin when the polyfills are unit-tested in
+ * Node, which both warns and would test the wrong implementation; the subpath always means the
+ * vendored package (10 §1 rule 3).
+ */
+declare module 'punycode/' {
   export function toASCII(domain: string): string;
   export function toUnicode(domain: string): string;
   export const ucs2: { decode(s: string): number[]; encode(cp: number[]): string };

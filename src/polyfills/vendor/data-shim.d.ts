@@ -22,12 +22,3 @@ declare module 'pako' {
   export function ungzip(data: Uint8Array, opts?: PakoOptions): Uint8Array;
   export const constants: Record<string, number>;
 }
-
-declare module 'brotli' {
-  /**
-   * The `brotli` package (Emscripten build) exposes exactly two whole-buffer functions. It is used for
-   * **decompression only** in this runtime: the encoder is P1 (10 §7).
-   */
-  export function decompress(input: Uint8Array): Uint8Array;
-  export function compress(input: Uint8Array): Uint8Array;
-}

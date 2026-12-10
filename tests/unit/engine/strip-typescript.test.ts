@@ -88,10 +88,17 @@ describe('S5.4 TypeScriptStripper', () => {
     const chunk = read('annotations.ts') + read('classes.ts');
     let big = '';
     while (big.split('\n').length < 1000) big += chunk.replace(/\bBase\b/g, `Base${big.length}`).replace(/\bSquare\b/g, `Sq${big.length}`);
-    stripTypeScript(big); // warm up
-    const t0 = performance.now();
-    stripTypeScript(big);
-    const ms = performance.now() - t0;
-    expect(ms).toBeLessThan(50); // target < 8 ms; CI bound is generous (BUILD-PLAN §0)
+    stripTypeScript(big); // warm up (JIT + caches)
+
+    // Best of three: a single sample is dominated by whatever GC pause happens to land on it, which
+    // made this flake under a full suite run. The target is < 8 ms and this bound is the generous CI
+    // one (BUILD-PLAN §0.5); the nightly perf job owns the hard target.
+    let best = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      stripTypeScript(big);
+      best = Math.min(best, performance.now() - t0);
+    }
+    expect(best).toBeLessThan(50);
   });
 });

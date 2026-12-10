@@ -50,7 +50,10 @@ describe('S1.1 build outputs', () => {
     );
     const diagnostics = ts.getPreEmitDiagnostics(program);
     expect(diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([]);
-  });
+    // `createProgram` type-checks the whole declaration graph, which takes seconds on a loaded
+    // machine; the default 5 s timeout does not fit that, so it is raised explicitly here rather
+    // than left to flake.
+  }, 30_000);
 });
 
 describe('S1.1 boundary rule fails the build', () => {
