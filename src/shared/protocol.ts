@@ -130,9 +130,13 @@ export type SyncCall =
    */
   | { kind: 'fd-open'; path: string; flags: string; mode?: number }
   | { kind: 'fd-close'; fd: number }
-  | { kind: 'fd-read'; fd: number; length: number; position: number | null }
+  /** The inode's whole content, for when the path no longer resolves (unlinked while open). */
+  | { kind: 'fd-read-all'; fd: number }
   | { kind: 'fd-write'; fd: number; data: Uint8Array; position: number | null }
-  | { kind: 'fd-fstat'; fd: number; bigint?: boolean };
+  | { kind: 'fd-truncate'; fd: number; len: number }
+  /** The inode's current path (it changes on `rename` while open). */
+  | { kind: 'fd-path'; fd: number }
+  | { kind: 'fd-fstat'; fd: number };
 
 /** Non-blocking kernel calls answered with `async-result` (08 §8.2). */
 export type AsyncCall =

@@ -153,13 +153,38 @@ export class ProcessManager {
     return resolveCommand(this.volume, command, { cwd, env, isShellCaller: opts?.isShellCaller, builtinCommands: this.builtinCommands });
   }
 
-  /** SyncChannel handlers owned by `ProcessManager` (`stdin-read-sync`). */
+  /**
+   * SyncChannel handlers owned by `ProcessManager`.
+   *
+   * These are the calls that need per-process kernel state: `stdin-read-sync` (this process's stdin
+   * queue) and the `fd-*` family (this process's `FdTable`). Descriptor identity must live here so an
+   * open file survives `unlink`/`rename` as it does on Linux (10 §4).
+   */
   createSyncHandlers(): SyncHandlers {
+    /** The caller's descriptor table, or `EBADF` if the process has none. */
+    const table = (pid: number): FdTable => {
+      const fds = this.fdTable(pid);
+      if (!fds) throw systemError('EBADF', 'fd');
+      return fds;
+    };
     return {
       'stdin-read-sync': (call, { pid }) => {
         const entry = this.entries.get(pid);
         return entry && isActiveProcess(entry.record.status) ? entry.stdinQueue.readSync(call.maxBytes) : new Uint8Array(0);
       },
+      'fd-open': (call, { pid }) => ({ fd: table(pid).open(call.path, call.flags as never, call.mode) }),
+      'fd-close': (call, { pid }) => {
+        table(pid).close(call.fd);
+        return { ok: true };
+      },
+      'fd-read-all': (call, { pid }) => table(pid).readAll(call.fd),
+      'fd-write': (call, { pid }) => ({ written: table(pid).write(call.fd, call.data, call.position) }),
+      'fd-truncate': (call, { pid }) => {
+        table(pid).truncate(call.fd, call.len);
+        return { ok: true };
+      },
+      'fd-fstat': (call, { pid }) => table(pid).fstat(call.fd),
+      'fd-path': (call, { pid }) => ({ path: table(pid).pathOf(call.fd) }),
     };
   }
 

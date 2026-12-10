@@ -227,12 +227,17 @@ export function createVfsSyncHandlers(opts: VfsSyncHandlerOptions): SyncHandlers
       return { ok: true };
     },
     /**
-     * Returns the bytes; the SyncChannel chunks replies larger than one slot, so a 50 MiB read works
-     * (07 §4.3). `fd-read` is deliberately reserved for callers that need inode identity — the
-     * common read path stays in shared memory with no message at all.
+     * Whole-inode content, used only when the path no longer resolves (unlinked while open). The
+     * common read path never gets here: it reads `SharedVFSReader` with no message at all (07 §3.2),
+     * which is what keeps `createReadStream` on a 50 MiB file free of main-thread copying.
      */
-    'fd-read': (call, { pid }) => table(pid).read(call.fd, call.length, call.position),
+    'fd-read-all': (call, { pid }) => table(pid).readAll(call.fd),
     'fd-write': (call, { pid }) => ({ written: table(pid).write(call.fd, call.data, call.position) }),
+    'fd-path': (call, { pid }) => ({ path: table(pid).pathOf(call.fd) }),
+    'fd-truncate': (call, { pid }) => {
+      table(pid).truncate(call.fd, call.len);
+      return { ok: true };
+    },
     /**
      * `fstat`: stats the open **inode**, so it still answers after the path was renamed or unlinked.
      * The raw `StatResult` is returned and the worker builds `Stats`/`BigIntStats` from it, so the

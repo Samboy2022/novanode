@@ -175,6 +175,46 @@ export class FdTable {
     return this.volume.statNode(this.entry(fd, 'fstat').node);
   }
 
+  /**
+   * The whole current content of the open inode.
+   *
+   * Needed because a descriptor keeps working after `unlink`, when there is no path left to read.
+   * Returns the node's buffer (immutable by construction: `content` is replaced, never written in
+   * place), so callers must copy before mutating.
+   */
+  readAll(fd: number): Uint8Array {
+    const e = this.entry(fd, 'read');
+    if (!e.canRead) throw systemError('EBADF', 'read');
+    if (e.node.kind !== 'file') throw systemError('EISDIR', 'read');
+    return e.node.content;
+  }
+
+  /**
+   * `ftruncate`: resizes the open inode.
+   *
+   * Goes through `apply` while the node is still at its path (so the change is journaled and
+   * mirrored); once unlinked, the detached node is resized directly, as Linux keeps the inode alive
+   * until the last descriptor closes.
+   */
+  truncate(fd: number, len = 0): void {
+    const e = this.entry(fd, 'ftruncate');
+    if (!e.canWrite) throw systemError('EBADF', 'write');
+    if (e.node.kind !== 'file') throw systemError('EISDIR', 'write');
+    if (len < 0) throw systemError('EINVAL', 'ftruncate');
+    if (nodeAt(this.volume.core, e.path) === e.node) {
+      this.volume.apply({ op: 'truncate', path: e.path, len }, this.ctx);
+      return;
+    }
+    const next = new Uint8Array(len);
+    next.set(e.node.content.subarray(0, Math.min(len, e.node.content.byteLength)));
+    this.volume.core.setContent(e.node, next);
+  }
+
+  /** The path this descriptor was opened on (diagnostics and `FileHandle.path`). */
+  pathOf(fd: number): string {
+    return this.entry(fd, 'fstat').path;
+  }
+
   close(fd: number): void {
     if (!this.entries.delete(fd)) throw systemError('EBADF', 'close');
   }

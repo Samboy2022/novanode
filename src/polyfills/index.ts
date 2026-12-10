@@ -23,7 +23,7 @@ import { createEventsBuiltin } from './node/events';
 import { createFsBuiltin } from './node/fs';
 import { fsConstants } from './node/fs-constants';
 import { createFsPromises } from './node/fs-promises';
-import { FsCore } from './node/fs-core';
+import { FsCore, type FsView } from './node/fs-core';
 import { installNodeGlobals } from './node/globals';
 import { createOsBuiltin } from './node/os';
 import { createPathBuiltin } from './node/path';
@@ -104,14 +104,31 @@ export function registerNodePolyfills(registry: BuiltinRegistry, host: PolyfillH
   const zlib = createZlibBuiltin();
 
   // `fs` and `fs/promises` share one core so descriptors are process-wide, as in Node.
+  //
+  // The view and the blocking channel are resolved **lazily** on every access: a pooled worker gets
+  // its `SharedVFSReader`/`SyncChannelClient` attached per `exec`, and in degraded mode they appear
+  // only once the snapshot arrives. Capturing them here would freeze the state at registration time.
+  const fsView = {
+    get vfs() {
+      return host.vfs as FsView['vfs'];
+    },
+    get sync() {
+      return host.sync;
+    },
+    cwd: () => host.cwd(),
+  };
   let fsBuiltin: Record<string, unknown> | undefined;
   let fsPromises: Record<string, unknown> | undefined;
-  const fsCore = host.vfs ? new FsCore({ vfs: host.vfs, sync: host.sync, cwd: () => host.cwd() }) : undefined;
+  let fsCore: FsCore | undefined;
+  const getFsCore = (): FsCore => {
+    if (!fsCore) fsCore = new FsCore(fsView as never);
+    return fsCore;
+  };
   const getFs = (): Record<string, unknown> => {
     if (fsBuiltin) return fsBuiltin;
-    if (!fsCore) throw new Error('fs requires a filesystem view (host.vfs)');
-    fsBuiltin = createFsBuiltin({ vfs: host.vfs!, sync: host.sync, cwd: () => host.cwd() });
-    fsPromises = createFsPromises(fsCore, (p, f) => fsCore.openSync(p, f));
+    fsBuiltin = createFsBuiltin(fsView as never);
+    const core = getFsCore();
+    fsPromises = createFsPromises(core, (p, f) => core.openSync(p, f));
     fsPromises.constants = fsConstants;
     fsBuiltin.promises = fsPromises;
     return fsBuiltin;

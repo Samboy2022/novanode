@@ -348,12 +348,20 @@ export class WorkerKernel {
       global: this.scope,
       buffer: (this.scope.Buffer ?? BufferShim) as never,
     });
-    this.builtins = registerNodePolyfills(registry, {
+    const host = {
       process: this.proc as unknown as PolyfillHost['process'],
       cwd: () => this.proc.cwd(),
       scope: this.scope,
       registry,
-    });
+      post: (msg: unknown, transfer?: Transferable[]) => this.post(msg as never, transfer),
+    } as PolyfillHost;
+    // `fs` needs the filesystem view and, for writes, the blocking channel. Both are attached per
+    // `exec` (a pooled worker is reused for the next process), so they are resolved on every access
+    // through getters instead of being captured here.
+    Object.defineProperty(host, 'vfs', { get: () => this.vfs, enumerable: true, configurable: true });
+    Object.defineProperty(host, 'sync', { get: () => this.syncClient, enumerable: true, configurable: true });
+    if (this.config?.memoryBudgetMb !== undefined) host.memoryBudgetMb = this.config.memoryBudgetMb;
+    this.builtins = registerNodePolyfills(registry, host);
     return this.builtins;
   }
 

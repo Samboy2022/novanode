@@ -18,30 +18,34 @@ import { novaError, systemError } from '../../shared/errors';
 import { posix } from '../../shared/path';
 import type { VfsOp } from '../../shared/vfs-types';
 import type { SyncChannelClient } from '../../threading/sync-channel-client';
-import type { WorkerDirent, WorkerStat, WorkerVFS } from '../../threading/worker-vfs';
+import type { StatResult } from '../../vfs/memory-volume';
+import type { WorkerDirent, WorkerVFS } from '../../threading/worker-vfs';
 import { BigIntStats, Dirent, Stats, kindOfMode } from './fs-stats';
 import { fsConstants } from './fs-constants';
 import { globToRegExp } from './glob';
 
-/** What the fs polyfill needs from the worker. */
-export interface FsHost {
-  vfs: WorkerVFS;
-  /** Absent in degraded mode (no `SharedArrayBuffer`). */
-  sync?: SyncChannelClient | undefined;
-  /** Current working directory. */
+/**
+ * What the fs polyfill reads at call time.
+ *
+ * Both members are resolved per access, not captured: a pooled worker is reused across processes, so
+ * the filesystem view is attached on `exec` and a degraded worker only gets its snapshot then.
+ */
+export interface FsView {
+  readonly vfs: WorkerVFS | undefined;
+  readonly sync: SyncChannelClient | undefined;
   cwd(): string;
 }
 
-/** An open file descriptor. */
+/** @deprecated alias kept for call sites that pass a plain object in tests. */
+export type FsHost = FsView;
+
+/** Worker-side bookkeeping for a descriptor the kernel owns (10 §4). */
 interface OpenFile {
+  /** Cached path; refreshed from the kernel when a `rename` makes it stale. */
   path: string;
-  flags: string;
+  /** Read offset. Writes pass their position explicitly, so there is exactly one owner. */
   position: number;
   append: boolean;
-  readable: boolean;
-  writable: boolean;
-  /** Buffered content for writes; flushed on every write for simplicity and durability. */
-  stat: WorkerStat | null;
 }
 
 /** Parsed meaning of an open flag string. */
@@ -88,8 +92,6 @@ function parseFlags(flags: string): { readable: boolean; writable: boolean; appe
   }
 }
 
-const FIRST_FD = 3;
-const MAX_FDS = 1024;
 
 /**
  * Synchronous filesystem operations for one process.
@@ -100,7 +102,20 @@ const MAX_FDS = 1024;
 export class FsCore {
   private readonly files = new Map<number, OpenFile>();
 
-  constructor(private readonly host: FsHost) {}
+  constructor(private readonly host: FsView) {}
+
+  /** The filesystem view, or a loud error naming the API when none is attached yet. */
+  private view(api: string, path?: string): WorkerVFS {
+    const vfs = this.host.vfs;
+    if (!vfs) {
+      throw novaError(
+        'ERR_SYNC_UNAVAILABLE',
+        { api, hint: 'no filesystem is attached to this process yet' },
+        path === undefined ? {} : { path },
+      );
+    }
+    return vfs;
+  }
 
   // ── helpers ────────────────────────────────────────────────────────────────────────────
 
@@ -134,21 +149,21 @@ export class FsCore {
   // ── reads ──────────────────────────────────────────────────────────────────────────────
 
   readFileSync(path: string): Uint8Array {
-    return this.host.vfs.readFile(path);
+    return this.view(`readFile ${path}`, path).readFile(path);
   }
 
   statSync(path: string, bigint = false): Stats | BigIntStats {
-    const st = this.host.vfs.stat(path, true);
+    const st = this.view(`stat ${path}`, path).stat(path, true);
     return bigint ? new BigIntStats(st) : new Stats(st);
   }
 
   lstatSync(path: string, bigint = false): Stats | BigIntStats {
-    const st = this.host.vfs.stat(path, false);
+    const st = this.view(`lstat ${path}`, path).stat(path, false);
     return bigint ? new BigIntStats(st) : new Stats(st);
   }
 
   existsSync(path: string): boolean {
-    return this.host.vfs.exists(path);
+    return this.host.vfs?.exists(path) ?? false;
   }
 
   readdirSync(path: string): string[];
@@ -156,34 +171,35 @@ export class FsCore {
   readdirSync(path: string, opts: { withFileTypes?: false; recursive?: boolean; encoding?: string }): string[];
   readdirSync(path: string, opts: { withFileTypes?: boolean; recursive?: boolean } = {}): string[] | Dirent[] {
     const resolved = this.abs(path);
-    const entries = this.host.vfs.readdir(path);
+    const entries = this.view(`readdir ${path}`, path).readdir(path);
     if (opts.recursive) {
       // Node 22 `recursive: true` yields paths relative to the start directory, directories included.
       const out: string[] = [];
       const walk = (dir: string, prefix: string): void => {
-        for (const e of this.host.vfs.readdir(dir)) {
+        for (const e of this.view(`readdir ${dir}`, dir).readdir(dir)) {
           const rel = prefix ? `${prefix}/${e.name}` : e.name;
           out.push(rel);
           if (e.kind === 'dir') walk(posix.join(dir, e.name), rel);
         }
       };
       walk(resolved, '');
-      return opts.withFileTypes ? out.map((rel) => direntFor(this.host.vfs, posix.join(resolved, rel), rel)) : out;
+      const vfs = this.view(`readdir ${path}`, path);
+      return opts.withFileTypes ? out.map((rel) => direntFor(vfs, posix.join(resolved, rel), rel)) : out;
     }
     if (opts.withFileTypes) return entries.map((e: WorkerDirent) => new Dirent(e.name, e.kind, path));
     return entries.map((e: WorkerDirent) => e.name);
   }
 
   readlinkSync(path: string): string {
-    return this.host.vfs.readlink(path);
+    return this.view(`readlink ${path}`, path).readlink(path);
   }
 
   realpathSync(path: string): string {
-    return this.host.vfs.realpath(path);
+    return this.view(`realpath ${path}`, path).realpath(path);
   }
 
   accessSync(path: string, mode: number = fsConstants.F_OK): void {
-    const st = this.host.vfs.stat(path, true);
+    const st = this.view(`access ${path}`, path).stat(path, true);
     if (mode === fsConstants.F_OK) return;
     const perms = st.mode & 0o777;
     // uid/gid are always 1000 here, so the owner bits are the ones that apply.
@@ -229,7 +245,7 @@ export class FsCore {
   private firstCreated(created: string): string | undefined {
     let candidate = created;
     let ancestor = posix.dirname(created);
-    while (ancestor !== candidate && !this.host.vfs.exists(ancestor)) {
+    while (ancestor !== candidate && !(this.host.vfs?.exists(ancestor) ?? false)) {
       candidate = ancestor;
       ancestor = posix.dirname(ancestor);
     }
@@ -259,15 +275,16 @@ export class FsCore {
   }
 
   copyFileSync(from: string, to: string, mode: number = 0): void {
-    if ((mode & fsConstants.COPYFILE_EXCL) !== 0 && this.host.vfs.exists(to)) {
+    if ((mode & fsConstants.COPYFILE_EXCL) !== 0 && (this.host.vfs?.exists(to) ?? false)) {
       throw systemError('EEXIST', 'copyfile', to, from);
     }
-    const data = this.host.vfs.readFile(from);
+    const data = this.view(`copyFile ${from}`, from).readFile(from);
     this.writeFileSync(to, data);
   }
 
   cpSync(from: string, to: string, opts: { recursive?: boolean; force?: boolean; errorOnExist?: boolean; dereference?: boolean } = {}): void {
-    const st = this.host.vfs.stat(from, !opts.dereference);
+    const vfs = this.view(`cp ${from}`, from);
+    const st = vfs.stat(from, !opts.dereference);
     if (st.kind === 'dir') {
       if (!opts.recursive) {
         const err = new Error(`Recursive option was not set, but '${from}' is a directory`);
@@ -275,14 +292,14 @@ export class FsCore {
         throw err;
       }
       this.mkdirSync(to, { recursive: true });
-      for (const entry of this.host.vfs.readdir(from)) {
+      for (const entry of vfs.readdir(from)) {
         this.cpSync(posix.join(from, entry.name), posix.join(to, entry.name), opts);
       }
       return;
     }
-    if (opts.errorOnExist && this.host.vfs.exists(to)) throw systemError('EEXIST', 'cp', to, from);
-    if (!opts.force && this.host.vfs.exists(to)) return;
-    this.writeFileSync(to, this.host.vfs.readFile(from));
+    if (opts.errorOnExist && (this.host.vfs?.exists(to) ?? false)) throw systemError('EEXIST', 'cp', to, from);
+    if (!opts.force && (this.host.vfs?.exists(to) ?? false)) return;
+    this.writeFileSync(to, vfs.readFile(from));
   }
 
   symlinkSync(target: string, path: string): void {
@@ -349,7 +366,7 @@ export class FsCore {
     const walk = (dir: string, rel: string): void => {
       let entries: WorkerDirent[];
       try {
-        entries = this.host.vfs.readdir(dir);
+        entries = this.view(`glob ${dir}`, dir).readdir(dir);
       } catch {
         return;
       }
@@ -365,42 +382,35 @@ export class FsCore {
 
   // ── descriptors ────────────────────────────────────────────────────────────────────────
 
+  /**
+   * `openSync`: the descriptor itself is the **kernel's** `FdTable` entry (10 §4).
+   *
+   * That matters for correctness, not tidiness: Linux keeps an open file alive across `unlink` and
+   * `rename`, so a worker-side path-keyed table would wrongly report `ENOENT` for a file this process
+   * still holds open. The position is tracked here (one owner, no round trip to advance it) and passed
+   * explicitly to every write.
+   */
   openSync(path: string, flags: string | number = 'r', mode = 0o666): number {
     const flagString = typeof flags === 'number' ? flagsToString(flags) : flags;
+    const sync = this.requireSync(`open ${path}`, path);
+    const reply = sync.call({ kind: 'fd-open', path: this.abs(path), flags: flagString, mode }) as { fd: number };
     const f = parseFlags(flagString);
-    const exists = this.host.vfs.exists(path);
-    if (f.exclusive && exists) throw systemError('EEXIST', 'open', path);
-    if (!exists && !f.create) {
-      // Let the VFS produce Node's exact ENOENT/ENOTDIR/ELOOP for this path.
-      this.host.vfs.stat(path, true);
-      throw systemError('ENOENT', 'open', path);
-    }
-    if (exists) {
-      const st = this.host.vfs.stat(path, true);
-      if (st.kind === 'dir') {
-        if (f.writable) throw systemError('EISDIR', 'open', path);
-      }
-    }
-    if (f.create && !exists) this.writeFileSync(path, new Uint8Array(0), { mode });
-    else if (f.truncate) this.truncateSync(path, 0);
-
-    let fd = FIRST_FD;
-    while (this.files.has(fd)) fd++;
-    if (this.files.size + FIRST_FD >= MAX_FDS) throw systemError('EMFILE', 'open', path);
-    const content = f.append ? this.host.vfs.readFile(path) : new Uint8Array(0);
-    this.files.set(fd, {
-      path: this.abs(path),
-      flags: flagString,
-      position: f.append ? content.byteLength : 0,
-      append: f.append,
-      readable: f.readable,
-      writable: f.writable,
-      stat: null,
-    });
-    return fd;
+    // `a` starts at the end so the first read sees EOF, as in Node.
+    const position = f.append ? this.sizeOf(this.abs(path)) : 0;
+    this.files.set(reply.fd, { path: this.abs(path), position, append: f.append });
+    return reply.fd;
   }
 
-  private file(fd: number, syscall: string): OpenFile {
+  /** Best-effort size for an `a` descriptor; a missing path just means position 0. */
+  private sizeOf(path: string): number {
+    try {
+      return this.view(`stat ${path}`, path).stat(path, true).size;
+    } catch {
+      return 0;
+    }
+  }
+
+  private entry(fd: number, syscall: string): OpenFile {
     const f = this.files.get(fd);
     if (!f) throw systemError('EBADF', syscall);
     return f;
@@ -408,49 +418,88 @@ export class FsCore {
 
   closeSync(fd: number): void {
     if (fd <= 2) return; // stdio is not ours to close
-    if (!this.files.delete(fd)) throw systemError('EBADF', 'close');
+    const f = this.files.get(fd);
+    if (!f) throw systemError('EBADF', 'close');
+    const sync = this.host.sync;
+    // In degraded mode there is no descriptor in the kernel to close; drop the local entry only.
+    if (sync) sync.call({ kind: 'fd-close', fd });
+    this.files.delete(fd);
   }
 
+  /**
+   * Reads up to `length` bytes into `buffer`.
+   *
+   * The bytes come from **shared memory** (`WorkerVFS.readFile`, no message) whenever the inode is
+   * still reachable by path. Only when the path stopped resolving — the file was unlinked or renamed
+   * while open — does this fall back to the kernel, which still holds the inode (07 §3.2, 10 §4).
+   */
   readSync(fd: number, buffer: Uint8Array, offset = 0, length = buffer.byteLength - offset, position: number | null = null): number {
-    const f = this.file(fd, 'read');
-    if (!f.readable) throw systemError('EBADF', 'read');
-    const content = this.host.vfs.readFile(f.path);
+    const f = this.entry(fd, 'read');
     const start = position ?? f.position;
-    if (start >= content.byteLength) return 0;
+    const content = this.contentOf(fd, f);
+    if (start >= content.byteLength) {
+      if (position === null) f.position = start;
+      return 0;
+    }
     const slice = content.subarray(start, Math.min(start + length, content.byteLength));
     buffer.set(slice, offset);
     if (position === null) f.position = start + slice.byteLength;
     return slice.byteLength;
   }
 
+  /**
+   * The inode's bytes for an open descriptor, following a `rename` if the cached path went stale and
+   * falling back to the kernel for an unlinked file.
+   */
+  private contentOf(fd: number, f: OpenFile): Uint8Array {
+    try {
+      return this.view(`read ${f.path}`, f.path).readFile(f.path);
+    } catch (err) {
+      const sync = this.host.sync;
+      if (!sync) throw err;
+      // `rename` while open: the kernel's descriptor knows the new path.
+      if ((err as { code?: string }).code === 'ENOENT') {
+        const { path } = sync.call({ kind: 'fd-path', fd }) as { path: string };
+        if (path && path !== f.path) {
+          f.path = path;
+          try {
+            return this.view(`readFile ${path}`, path).readFile(path);
+          } catch {
+            // fall through to the inode copy
+          }
+        }
+      }
+      return sync.call({ kind: 'fd-read-all', fd }) as Uint8Array;
+    }
+  }
+
   writeSync(fd: number, buffer: Uint8Array, offset = 0, length = buffer.byteLength - offset, position: number | null = null): number {
-    const f = this.file(fd, 'write');
-    if (!f.writable) throw systemError('EBADF', 'write');
+    const f = this.entry(fd, 'write');
     const bytes = buffer.subarray(offset, offset + length);
-    const existing = this.host.vfs.readFile(f.path);
-    const at = f.append ? existing.byteLength : (position ?? f.position);
-    const end = at + bytes.byteLength;
-    const next = new Uint8Array(Math.max(existing.byteLength, end));
-    next.set(existing, 0);
-    next.set(bytes, at);
-    this.writeFileSync(f.path, next);
-    if (!f.append && position === null) f.position = end;
-    return bytes.byteLength;
+    const sync = this.requireSync(`write ${f.path}`, f.path);
+    // The kernel resolves the write position from the descriptor, including append mode.
+    const reply = sync.call({ kind: 'fd-write', fd, data: bytes.slice(), position: f.append ? null : (position ?? f.position) }) as {
+      written: number;
+    };
+    if (!f.append && position === null) f.position += reply.written;
+    return reply.written;
   }
 
   fstatSync(fd: number, bigint = false): Stats | BigIntStats {
-    const f = this.file(fd, 'fstat');
-    const st = this.host.vfs.stat(f.path, true);
+    const sync = this.requireSync(`fstat ${fd}`);
+    const st = sync.call({ kind: 'fd-fstat', fd }) as StatResult;
     return bigint ? new BigIntStats(st) : new Stats(st);
   }
 
   ftruncateSync(fd: number, len = 0): void {
-    const f = this.file(fd, 'ftruncate');
-    this.truncateSync(f.path, len);
+    const sync = this.requireSync(`ftruncate ${fd}`);
+    sync.call({ kind: 'fd-truncate', fd, len });
+    const f = this.files.get(fd);
+    if (f && f.position > len) f.position = len;
   }
 
   fsyncSync(fd: number): void {
-    this.file(fd, 'fsync');
+    this.entry(fd, 'fsync');
     // Writes reach the single-volume immediately; there is no OS cache to flush.
   }
 
@@ -458,14 +507,26 @@ export class FsCore {
     this.fsyncSync(fd);
   }
 
+  /** The inode's current path, which changes when the file is renamed while open. */
+  private pathOf(fd: number, fallback: string): string {
+    const sync = this.host.sync;
+    if (!sync) return fallback;
+    try {
+      const { path } = sync.call({ kind: 'fd-path', fd }) as { path: string };
+      return path || fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
   fchmodSync(fd: number, mode: number): void {
-    const f = this.file(fd, 'fchmod');
-    this.chmodSync(f.path, mode);
+    const f = this.entry(fd, 'fchmod');
+    this.chmodSync(this.pathOf(fd, f.path), mode);
   }
 
   futimesSync(fd: number, atime: number | Date, mtime: number | Date): void {
-    const f = this.file(fd, 'futimes');
-    this.utimesSync(f.path, atime, mtime);
+    const f = this.entry(fd, 'futimes');
+    this.utimesSync(this.pathOf(fd, f.path), atime, mtime);
   }
 
   /** Open descriptors (diagnostics). */

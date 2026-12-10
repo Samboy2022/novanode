@@ -17,6 +17,7 @@ import { createFsPromises, FileHandle } from '../../../src/polyfills/node/fs-pro
 import { BigIntStats, Dirent, Stats } from '../../../src/polyfills/node/fs-stats';
 import { fsConstants } from '../../../src/polyfills/node/fs-constants';
 import { WorkerVFS } from '../../../src/threading/worker-vfs';
+import { FdTable } from '../../../src/vfs/fd-table';
 import { SharedVFSController } from '../../../src/threading/shared-vfs';
 import { SharedVFSReader } from '../../../src/threading/shared-vfs-reader';
 import { VfsBridge } from '../../../src/threading/vfs-bridge';
@@ -24,16 +25,42 @@ import { VfsBridge } from '../../../src/threading/vfs-bridge';
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 const dec = (b: Uint8Array): string => new TextDecoder().decode(b);
 
-/** Records the VfsOps and applies them to the volume, like the kernel's sync handlers. */
+/**
+ * Records the VfsOps and applies them to the volume, like the kernel's sync handlers — including the
+ * `fd-*` calls, which are backed by a **real** `FdTable` so descriptor identity is exercised the way
+ * production does it (and so `open → unlink → read` is testable).
+ */
 function fakeSync(volume: MemoryVolume) {
   const ops: VfsOp[] = [];
+  const fds = new FdTable(volume, { pid: 100, uid: 1000, umask: 0o022, cwd: '/project' });
   return {
     ops,
+    fds,
     call(call: SyncCall): unknown {
-      if (call.kind !== 'vfs-op') return { seq: 0 };
-      ops.push(call.op);
-      const r = volume.apply(call.op);
-      return { seq: r.seq };
+      if (call.kind === 'vfs-op') {
+        ops.push(call.op);
+        return { seq: volume.apply(call.op).seq };
+      }
+      switch (call.kind) {
+        case 'fd-open':
+          return { fd: fds.open(call.path, call.flags as never, call.mode) };
+        case 'fd-close':
+          fds.close(call.fd);
+          return { ok: true };
+        case 'fd-read-all':
+          return fds.readAll(call.fd);
+        case 'fd-write':
+          return { written: fds.write(call.fd, call.data, call.position) };
+        case 'fd-truncate':
+          fds.truncate(call.fd, call.len);
+          return { ok: true };
+        case 'fd-fstat':
+          return fds.fstat(call.fd);
+        case 'fd-path':
+          return { path: fds.pathOf(call.fd) };
+        default:
+          return { seq: 0 };
+      }
     },
   };
 }
@@ -286,6 +313,55 @@ describe('S6.2 fs', () => {
     expect(await promises.mkdtemp('/project/pt-')).toMatch(/^\/project\/pt-.{6}$/);
     expect((await promises.glob('*.txt', { cwd: '/project/p' })).sort()).toEqual(['x.txt', 'y.txt']);
     void fs;
+  });
+
+  it('AC9: an open descriptor survives unlink and rename, as on Linux', () => {
+    // This is the bug that moved descriptor identity into the kernel `FdTable`: a path-keyed table
+    // reports ENOENT for a file the process still holds open.
+    const { fs, volume } = setup();
+    (fs.writeFileSync as (p: string, d: string) => void)('/project/gone.txt', 'still here');
+
+    const fd = (fs.openSync as (p: string, f: string) => number)('/project/gone.txt', 'r');
+    (fs.unlinkSync as (p: string) => void)('/project/gone.txt');
+    expect((fs.existsSync as (p: string) => boolean)('/project/gone.txt')).toBe(false);
+
+    // The descriptor keeps working, and fstat still describes the unlinked inode by size.
+    const buf = new Uint8Array(10);
+    const n = (fs.readSync as (f: number, b: Uint8Array) => number)(fd, buf);
+    expect(n).toBe(10);
+    expect(dec(buf.subarray(0, n))).toBe('still here');
+    expect((fs.fstatSync as (f: number) => Stats)(fd).size).toBe(10);
+
+    // A fresh descriptor for the same path is gone, however.
+    expect(() => (fs.openSync as (p: string, f: string) => number)('/project/gone.txt', 'r')).toThrow(/no such file/);
+
+    (fs.closeSync as (f: number) => void)(fd);
+    expect(() => (fs.readSync as (f: number, b: Uint8Array) => number)(fd, buf)).toThrow(/EBADF|bad file descriptor/);
+
+    // Rename while open: the descriptor follows the file to its new path.
+    (fs.writeFileSync as (p: string, d: string) => void)('/project/old.txt', 'moved content');
+    const rfd = (fs.openSync as (p: string, f: string) => number)('/project/old.txt', 'r');
+    (fs.renameSync as (a: string, b: string) => void)('/project/old.txt', '/project/new.txt');
+    const rbuf = new Uint8Array(13);
+    expect((fs.readSync as (f: number, b: Uint8Array) => number)(rfd, rbuf)).toBe(13);
+    expect(dec(rbuf)).toBe('moved content');
+    (fs.closeSync as (f: number) => void)(rfd);
+    expect(dec(volume.readFile('/project/new.txt'))).toBe('moved content');
+  });
+
+  it('AC10: appending through a descriptor writes at the end, and ftruncate resizes the inode', () => {
+    const { fs, volume } = setup();
+    (fs.writeFileSync as (p: string, d: string) => void)('/project/app.txt', 'abc');
+
+    const fd = (fs.openSync as (p: string, f: string) => number)('/project/app.txt', 'a');
+    (fs.writeSync as (f: number, b: Uint8Array) => number)(fd, enc('def'));
+    expect(dec(volume.readFile('/project/app.txt'))).toBe('abcdef');
+    (fs.closeSync as (f: number) => void)(fd);
+
+    const tfd = (fs.openSync as (p: string, f: string) => number)('/project/app.txt', 'r+');
+    (fs.ftruncateSync as (f: number, n: number) => void)(tfd, 3);
+    expect(dec(volume.readFile('/project/app.txt'))).toBe('abc');
+    (fs.closeSync as (f: number) => void)(tfd);
   });
 
   it('AC8: degraded mode reports ERR_SYNC_UNAVAILABLE loudly for writes but still reads', () => {
