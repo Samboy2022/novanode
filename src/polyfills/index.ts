@@ -14,13 +14,38 @@
  *   registry, so an unimplemented builtin is loud, never a silent `{}` (CLAUDE.md golden rule 6).
  */
 import type { BuiltinRegistry } from '../engine/builtins';
+import { createAssertBuiltins } from './node/assert';
 import { createBufferBuiltin, type BufferCtor } from './node/buffer';
 import { createConsoleBuiltin, type ConsoleHost } from './node/console';
+import { createCryptoBuiltin } from './node/crypto';
+import { createDnsBuiltin } from './node/dns';
 import { createEventsBuiltin } from './node/events';
+import { createFsBuiltin } from './node/fs';
+import { fsConstants } from './node/fs-constants';
+import { createFsPromises } from './node/fs-promises';
+import { FsCore } from './node/fs-core';
 import { installNodeGlobals } from './node/globals';
+import { createOsBuiltin } from './node/os';
+import { createPathBuiltin } from './node/path';
 import { createProcessBuiltin, type ProcessHost } from './node/process';
+import {
+  createConstantsBuiltin,
+  createDiagnosticsChannel,
+  createPerfHooks,
+  createPunycodeBuiltin,
+  createQuerystringBuiltin,
+  StringDecoder,
+} from './node/small-modules';
+import { attachZlibTransforms, createStreamBuiltins } from './node/stream';
 import { createTimersBuiltin, type TimersHost } from './node/timers';
+import { createTtyBuiltin, decorateTtyStream } from './node/tty';
+import { UNSUPPORTED_MODULES, createUnsupportedModule, moduleHintFor } from './node/unsupported';
+import { createUrlModule } from './node/url';
 import { createUtilBuiltin, type UtilHost } from './node/util';
+import { createVmBuiltins } from './node/vm';
+import { createZlibBuiltin } from './node/zlib';
+import type { SyncChannelClient } from '../threading/sync-channel-client';
+import type { WorkerVFS } from '../threading/worker-vfs';
 
 /** Everything the Phase 6 polyfills need from the running process. */
 export interface PolyfillHost {
@@ -34,25 +59,33 @@ export interface PolyfillHost {
   buffer?: BufferCtor;
   /** The builtin registry, for `process.getBuiltinModule`. */
   registry: BuiltinRegistry;
+  /** The process's filesystem view (S6.2). */
+  vfs?: WorkerVFS;
+  /** Blocking kernel channel; absent in degraded mode. */
+  sync?: SyncChannelClient | undefined;
+  /** Configured VFS budget in MiB (`os.totalmem`). */
+  memoryBudgetMb?: number;
+  /** Posts a message to the kernel (watch events, child processes). */
+  post?(msg: unknown, transfer?: Transferable[]): void;
   /** Logger for diagnostics (`logger.child('polyfill')`). */
   logger?: { debug(msg: string, meta?: Record<string, unknown>): void; warn(msg: string, meta?: Record<string, unknown>): void };
 }
 
 /** Names pre-instantiated during worker warm-up so the first `require` costs nothing (10 §1). */
-export const PREWARM_NAMES = ['process', 'buffer', 'events', 'timers', 'util'] as const;
+export const PREWARM_NAMES = ['process', 'buffer', 'events', 'timers', 'util', 'path', 'fs'] as const;
 
 /**
  * Registers every implemented builtin on `registry` and returns it (chainable).
  *
- * Phase 6 registers `buffer`, `events`, `timers`, `timers/promises`, `util`, `console` and the
- * extended `process` surface here. Modules that are valid in Node but have no polyfill yet are
- * deliberately absent: the registry's `ERR_NOT_SUPPORTED` is the correct answer for those until
- * their story lands (S6.2 `fs`, S6.3 `path`/`url`/…, S6.4 `stream`, S6.5 `crypto`/`zlib`).
+ * Modules that are valid in Node but have no polyfill are registered as **loud stubs** where 10 §2
+ * says they are deliberately unsupported (`cluster`, `dgram`, `http2`, …), and left unregistered
+ * otherwise so the registry's `ERR_NOT_SUPPORTED` is the answer.
  */
 export function registerNodePolyfills(registry: BuiltinRegistry, host: PolyfillHost): BuiltinRegistry {
   const buffer = createBufferBuiltin();
   const events = createEventsBuiltin();
   const timers = createTimersBuiltin(host as TimersHost);
+  const path = createPathBuiltin(() => host.cwd());
 
   // The real `Buffer` replaces the boot placeholder on the global scope (10 §8): guest code uses
   // the bare global far more often than `require('node:buffer')`, and both must be one class.
@@ -60,15 +93,80 @@ export function registerNodePolyfills(registry: BuiltinRegistry, host: PolyfillH
   host.buffer = buffer.Buffer;
   // Node 22 globals + hide the browser-only ones (10 §8, S6.1 AC5).
   installNodeGlobals(host.scope);
+  // `tty.WriteStream` colour API on the live stdio streams (10 §2, S6.3).
+  const proc = host.process as unknown as { stdout?: Record<string, unknown>; stderr?: Record<string, unknown>; stdin?: Record<string, unknown> };
+  if (proc.stdout) decorateTtyStream(proc.stdout, Boolean(proc.stdout.isTTY));
+  if (proc.stderr) decorateTtyStream(proc.stderr, Boolean(proc.stderr.isTTY));
+
+  const assert = createAssertBuiltins();
+  const stream = createStreamBuiltins();
+  const crypto = createCryptoBuiltin(host);
+  const zlib = createZlibBuiltin();
+
+  // `fs` and `fs/promises` share one core so descriptors are process-wide, as in Node.
+  let fsBuiltin: Record<string, unknown> | undefined;
+  let fsPromises: Record<string, unknown> | undefined;
+  const fsCore = host.vfs ? new FsCore({ vfs: host.vfs, sync: host.sync, cwd: () => host.cwd() }) : undefined;
+  const getFs = (): Record<string, unknown> => {
+    if (fsBuiltin) return fsBuiltin;
+    if (!fsCore) throw new Error('fs requires a filesystem view (host.vfs)');
+    fsBuiltin = createFsBuiltin({ vfs: host.vfs!, sync: host.sync, cwd: () => host.cwd() });
+    fsPromises = createFsPromises(fsCore, (p, f) => fsCore.openSync(p, f));
+    fsPromises.constants = fsConstants;
+    fsBuiltin.promises = fsPromises;
+    return fsBuiltin;
+  };
+
+  const url = createUrlModule();
+  const util = createUtilBuiltin(host as UtilHost);
+
+  // `zlib`'s stream factories need `stream`'s `Transform`, so they are attached once both exist
+  // (neither module may import the other: that would be a cycle).
+  attachZlibTransforms(zlib, stream);
+  const vm = createVmBuiltins();
 
   registry
+    .register('assert', () => assert.assert)
+    .register('assert/strict', () => assert.strict)
     .register('buffer', () => buffer)
+    .register('console', () => createConsoleBuiltin(host as ConsoleHost))
+    .register('constants', () => createConstantsBuiltin(fsConstants, createOsBuiltin({ ...host, memoryBudgetMb: host.memoryBudgetMb }).constants))
+    .register('crypto', () => crypto)
+    .register('diagnostics_channel', () => createDiagnosticsChannel())
+    .register('dns', () => createDnsBuiltin(false))
+    .register('dns/promises', () => createDnsBuiltin(true))
     .register('events', () => events)
+    .register('fs', getFs)
+    .register('fs/promises', () => {
+      getFs();
+      return fsPromises;
+    })
+    .register('os', () => createOsBuiltin({ ...host, memoryBudgetMb: host.memoryBudgetMb }))
+    .register('path', () => path)
+    .register('path/posix', () => path.posix)
+    .register('path/win32', () => path.win32)
+    .register('perf_hooks', () => createPerfHooks())
+    .register('process', () => createProcessBuiltin(host))
+    .register('punycode', () => createPunycodeBuiltin())
+    .register('querystring', () => createQuerystringBuiltin())
+    .register('stream', () => stream.stream)
+    .register('stream/promises', () => stream.promises)
+    .register('stream/web', () => stream.web)
+    .register('stream/consumers', () => stream.consumers)
+    .register('string_decoder', () => ({ StringDecoder }))
     .register('timers', () => timers)
     .register('timers/promises', () => createTimersPromises(timers))
-    .register('util', () => createUtilBuiltin(host as UtilHost))
-    .register('console', () => createConsoleBuiltin(host as ConsoleHost))
-    .register('process', () => createProcessBuiltin(host));
+    .register('tty', () => createTtyBuiltin(host))
+    .register('url', () => url)
+    .register('util', () => util)
+    .register('util/types', () => util.types)
+    .register('vm', () => vm.vm)
+    .register('zlib', () => zlib);
+
+  // Deliberately unsupported modules (10 §2): loud on call, present on `typeof` (S6.6).
+  for (const [name, members] of Object.entries(UNSUPPORTED_MODULES)) {
+    registry.register(name, () => createUnsupportedModule(name, members, moduleHintFor(name)));
+  }
 
   // P0 modules are global state, not just modules: `process`, `console` and `Buffer` must be the
   // real implementations *before* any guest code runs, whether or not it requires them (10 §1

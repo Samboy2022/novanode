@@ -122,7 +122,17 @@ export type SyncCall =
   | { kind: 'spawn-sync'; command: string; args: string[]; opts: ChildSpawnOptions }
   | { kind: 'stdin-read-sync'; maxBytes: number }
   | { kind: 'watch-register'; path: string; recursive: boolean; persistent: boolean }
-  | { kind: 'resolve-lazy-sync'; path: string };
+  | { kind: 'resolve-lazy-sync'; path: string }
+  /**
+   * Kernel `FdTable` operations (10 §4). Descriptor **identity** must live in the kernel so an open
+   * file survives `unlink`/`rename` as it does on Linux; the worker keeps the cheap read path
+   * (`SharedVFSReader`, no message) and only comes here for what needs the inode.
+   */
+  | { kind: 'fd-open'; path: string; flags: string; mode?: number }
+  | { kind: 'fd-close'; fd: number }
+  | { kind: 'fd-read'; fd: number; length: number; position: number | null }
+  | { kind: 'fd-write'; fd: number; data: Uint8Array; position: number | null }
+  | { kind: 'fd-fstat'; fd: number; bigint?: boolean };
 
 /** Non-blocking kernel calls answered with `async-result` (08 §8.2). */
 export type AsyncCall =

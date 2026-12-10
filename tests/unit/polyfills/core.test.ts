@@ -306,10 +306,14 @@ describe('S6.1 process, buffer, events, timers, util, console', () => {
     expect(registry.load('node:buffer')).toBe(registry.load('buffer'));
     expect(registry.load('node:events')).toBe(registry.load('events'));
     expect(registry.load('node:util')).toBe(registry.load('util'));
+    expect(registry.load('node:path')).toBe(registry.load('path'));
 
-    // Not yet polyfilled in this phase → loud, named error (golden rule 6).
-    expect(() => registry.load('node:fs')).toThrow(/node:fs/);
-    expect(() => registry.load('node:child_process')).toThrow(/ERR_NOT_SUPPORTED|not supported/);
+    // A builtin with no implementation at all → the registry's loud, named error.
+    expect(() => registry.load('node:http')).toThrow();
+    // A deliberately unsupported builtin exists but throws on call (S6.6).
+    const cluster = registry.load('node:cluster') as { fork: () => void };
+    expect(typeof cluster.fork).toBe('function');
+    expect(() => cluster.fork()).toThrow(/not supported in the browser/);
   });
 
   it('AC9: Node 22 globals are installed and browser-only ones are hidden (10 §8)', () => {

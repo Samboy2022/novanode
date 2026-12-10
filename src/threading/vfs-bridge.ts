@@ -12,10 +12,12 @@
  */
 import type { Logger } from '../shared/logger';
 import type { KernelToWorker, SyncCall, VfsSyncFile } from '../shared/protocol';
+import { systemError } from '../shared/errors';
 import type { VfsOp } from '../shared/vfs-types';
 import { KERNEL_CONTEXT, type MemoryVolume, type OpResult } from '../vfs/memory-volume';
 import type { VFSNode } from '../vfs/nodes';
 import type { SharedVFSController } from './shared-vfs';
+import type { FdTable } from '../vfs/fd-table';
 import type { SyncHandlers } from './sync-channel';
 
 /** Largest file whose bytes ride along in a degraded `vfs-sync` (07 §3.4). */
@@ -179,6 +181,12 @@ export class VfsBridge {
 export interface VfsSyncHandlerOptions {
   volume: MemoryVolume;
   controller?: SharedVFSController;
+  /**
+   * Returns the kernel `FdTable` of the calling process (10 §4). Descriptor identity belongs to the
+   * kernel so an open file survives `unlink`/`rename` as on Linux; without it the `fd-*` calls
+   * report `EBADF` rather than falling back to path-based behaviour, which would be wrong.
+   */
+  fdTableFor?: (pid: number) => FdTable | undefined;
 }
 
 /**
@@ -188,8 +196,14 @@ export interface VfsSyncHandlerOptions {
  * `{ promoted: true, path }`, or returns the bytes when it could not be promoted.
  */
 export function createVfsSyncHandlers(opts: VfsSyncHandlerOptions): SyncHandlers {
-  const { volume, controller } = opts;
+  const { volume, controller, fdTableFor } = opts;
   const ctx = (pid: number) => ({ ...KERNEL_CONTEXT, pid });
+  /** The caller's descriptor table, or `EBADF` when the process has none (never path fallback). */
+  const table = (pid: number): FdTable => {
+    const fds = fdTableFor?.(pid);
+    if (!fds) throw systemError('EBADF', 'fd', undefined);
+    return fds;
+  };
   return {
     'vfs-write': (call, { pid }) => {
       const op: VfsOp = { op: 'write', path: call.path, data: call.data };
@@ -204,6 +218,27 @@ export function createVfsSyncHandlers(opts: VfsSyncHandlerOptions): SyncHandlers
       if (r.renamed !== undefined) reply.renamed = r.renamed;
       return reply;
     },
+    'fd-open': (call, { pid }) => {
+      const fd = table(pid).open(call.path, call.flags as never, call.mode);
+      return { fd };
+    },
+    'fd-close': (call, { pid }) => {
+      table(pid).close(call.fd);
+      return { ok: true };
+    },
+    /**
+     * Returns the bytes; the SyncChannel chunks replies larger than one slot, so a 50 MiB read works
+     * (07 §4.3). `fd-read` is deliberately reserved for callers that need inode identity — the
+     * common read path stays in shared memory with no message at all.
+     */
+    'fd-read': (call, { pid }) => table(pid).read(call.fd, call.length, call.position),
+    'fd-write': (call, { pid }) => ({ written: table(pid).write(call.fd, call.data, call.position) }),
+    /**
+     * `fstat`: stats the open **inode**, so it still answers after the path was renamed or unlinked.
+     * The raw `StatResult` is returned and the worker builds `Stats`/`BigIntStats` from it, so the
+     * field names and the `kind`→predicate mapping live in one place (`fs-stats.ts`).
+     */
+    'fd-fstat': (call, { pid }) => table(pid).fstat(call.fd),
     'resolve-lazy-sync': (call: Extract<SyncCall, { kind: 'resolve-lazy-sync' }>) => {
       const path = volume.realpath(call.path);
       if (controller?.promote(path)) return { promoted: true, path };
