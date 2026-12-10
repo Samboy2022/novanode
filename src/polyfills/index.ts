@@ -16,6 +16,8 @@
 import type { BuiltinRegistry } from '../engine/builtins';
 import { createAssertBuiltins } from './node/assert';
 import { createBufferBuiltin, type BufferCtor } from './node/buffer';
+import { createChildProcessBuiltin } from './node/child_process';
+import type { ChildProcessRegistry } from './node/child_process';
 import { createConsoleBuiltin, type ConsoleHost } from './node/console';
 import { createCryptoBuiltin } from './node/crypto';
 import { createDnsBuiltin } from './node/dns';
@@ -68,6 +70,8 @@ export interface PolyfillHost {
   memoryBudgetMb?: number;
   /** Posts a message to the kernel (watch events, child processes). */
   post?(msg: unknown, transfer?: Transferable[]): void;
+  /** This process's child-process registry (the worker routes `child-*` frames to it). */
+  childRegistry?: ChildProcessRegistry;
   /**
    * This process's `fs.watch` registry. The worker owns it so the message router can deliver
    * `fs-events` frames; when absent, `fs` creates a private one (unit tests).
@@ -154,6 +158,14 @@ export function registerNodePolyfills(registry: BuiltinRegistry, host: PolyfillH
     .register('buffer', () => buffer)
     .register('console', () => createConsoleBuiltin(host as ConsoleHost))
     .register('constants', () => createConstantsBuiltin(fsConstants, createOsBuiltin({ ...host, memoryBudgetMb: host.memoryBudgetMb }).constants))
+    .register('child_process', () =>
+      createChildProcessBuiltin({
+        proc: { pid: host.process.pid, env: host.process.env, cwd: () => host.cwd() },
+        post: (msg, transfer) => host.post?.(msg, transfer),
+        sync: () => host.sync,
+        ...(host.childRegistry ? { childRegistry: host.childRegistry } : {}),
+      }),
+    )
     .register('crypto', () => crypto)
     .register('diagnostics_channel', () => createDiagnosticsChannel())
     .register('dns', () => createDnsBuiltin(false))

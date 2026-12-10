@@ -12,11 +12,11 @@ import {
   FIRST_PID, KERNEL_PID, MAX_PROCESSES, SIGINT_ESCALATE_MS, SIGTERM_GRACE_MS, SNAPSHOT_EXCLUDES,
 } from '../shared/constants';
 import { utf8Encode } from '../shared/encoding';
-import { novaError, systemError } from '../shared/errors';
+import { errorToJSON, novaError, systemError } from '../shared/errors';
 import type { CrashReport, Logger } from '../shared/logger';
 import { posix } from '../shared/path';
 import { isWorkerToKernel } from '../shared/protocol.guards';
-import type { ExecTarget, KernelToWorker, NovaErrorJSON, WorkerToKernel } from '../shared/protocol';
+import type { ChildSpawnOptions, ExecTarget, KernelToWorker, NovaErrorJSON, WorkerToKernel } from '../shared/protocol';
 import { encodeSnapshot } from '../vfs/binary-snapshot';
 import { FdTable } from '../vfs/fd-table';
 import { WatchRegistry } from '../vfs/watchers';
@@ -24,6 +24,7 @@ import type { MemoryVolume, Unsubscribe } from '../vfs/memory-volume';
 import { buildProcessEnv, resolveCommand } from './command-resolver';
 import { createProcessStdio, type KillOptions, type ProcessSignal, type ProcessStdioController, type SpawnedProcess } from './kernel-pipe';
 import { LazyFsServer } from './lazy-fs';
+import type { WorkerLike } from './worker-pool';
 import { WatchManager } from './watch-manager';
 import type { ProcessControl } from './process-control';
 import {
@@ -80,6 +81,11 @@ export class ProcessManager {
   /** Spawns that passed the limit check but are still awaiting a worker (counted toward the cap). */
   private pendingSpawns = 0;
   private readonly entries = new Map<number, ManagedEntry>();
+  /**
+   * Children spawned through `child_process` (S4.4), keyed by child pid with their parent's pid so a
+   * dying parent can take its non-detached children with it (08 §6 AC3).
+   */
+  private readonly childParents = new Map<number, { parentPid: number; reqId: string; detached: boolean }>();
   private readonly crashes: CrashReport[] = [];
   private readonly listeners: { [K in keyof EventMap]: Set<(e: EventMap[K]) => void> } = {
     'process-start': new Set(),
@@ -177,6 +183,26 @@ export class ProcessManager {
       return fds;
     };
     return {
+      /**
+       * `spawn-sync` (08 §6): run a child to completion and return its buffered output.
+       *
+       * The worker is blocked inside `Atomics.wait` for the duration, which is exactly Node's
+       * `execSync` contract. `SyncChannelClient` polls `interruptFlag` so Ctrl-C abandons it with
+       * `EINTR`.
+       */
+      'spawn-sync': async (call, { pid }) => {
+        const spawned = await this.spawn(call.command, call.args, {
+          ppid: pid,
+          ...(call.opts.cwd === undefined ? {} : { cwd: call.opts.cwd }),
+          ...(call.opts.env === undefined ? {} : { env: call.opts.env }),
+          ...(call.opts.detached === undefined ? {} : { detached: call.opts.detached }),
+        });
+        // Drain both streams concurrently: awaiting one before reading the other would deadlock a
+        // child that fills the other's pipe buffer.
+        const [out, err] = await Promise.all([drain(spawned.stdout), drain(spawned.stderr)]);
+        const code = await spawned.exit;
+        return { code, stdout: out, stderr: err };
+      },
       'stdin-read-sync': (call, { pid }) => {
         const entry = this.entries.get(pid);
         return entry && isActiveProcess(entry.record.status) ? entry.stdinQueue.readSync(call.maxBytes) : new Uint8Array(0);
@@ -386,6 +412,20 @@ export class ProcessManager {
       case 'vfs-remap-ack':
         this.bridge?.ackRemap(msg.generation);
         break;
+      case 'spawn-child':
+        void this.spawnChild(record.pid, msg.reqId, msg.command, msg.args, msg.opts);
+        break;
+      case 'child-stdin': {
+        const child = this.entries.get(msg.childPid);
+        if (child && isActiveProcess(child.record.status)) {
+          if (msg.data) sendStdin(child.record.worker, child.stdinQueue, child.controlObj, msg.data);
+          if (msg.eof) sendStdinEof(child.record.worker, child.stdinQueue, child.controlObj);
+        }
+        break;
+      }
+      case 'child-kill':
+        this.kill(msg.childPid, msg.signal as ProcessSignal);
+        break;
       case 'log':
         this.log.log(msg.level, msg.msg, msg.data, record.pid);
         break;
@@ -480,6 +520,80 @@ export class ProcessManager {
     this.finalizeProcess(entry, 'crashed', 1, null);
   }
 
+  /**
+   * `spawn-child` (08 §6, S4.4): spawn on behalf of a guest, stream its output back as `child-*`
+   * frames, and report the pid or the error through `child-spawned`.
+   *
+   * `stdio: 'inherit'` writes straight to the parent's streams so ordering is preserved (AC4);
+   * `'ignore'` drops output; the default `'pipe'` forwards to the parent as `child-stdout`/`-stderr`.
+   */
+  private async spawnChild(parentPid: number, reqId: string, command: string, args: readonly string[], opts: ChildSpawnOptions): Promise<void> {
+    const parent = this.entries.get(parentPid);
+    if (!parent || !isActiveProcess(parent.record.status)) {
+      this.postTo(parent?.record.worker, { type: 'child-spawned', reqId, error: errorToJSON(novaError('ERR_INTERNAL', { detail: `parent process ${parentPid} is not running` })) });
+      return;
+    }
+    let childPid: number;
+    try {
+      const spawned = await this.spawn(command, args, {
+        ppid: parentPid,
+        ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }),
+        ...(opts.env === undefined ? {} : { env: opts.env }),
+        ...(opts.detached === undefined ? {} : { detached: opts.detached }),
+        ...(opts.shell === undefined ? {} : { isShell: opts.shell }),
+      });
+      childPid = spawned.pid;
+      this.childParents.set(childPid, { parentPid, reqId, detached: opts.detached ?? false });
+      this.postTo(parent.record.worker, { type: 'child-spawned', reqId, childPid });
+
+      const mode = opts.stdio ?? 'pipe';
+      const reader = spawned.stdout.getReader();
+      const errReader = spawned.stderr.getReader();
+      const pump = (
+        r: ReadableStreamDefaultReader<Uint8Array>,
+        onChunk: (chunk: Uint8Array) => void,
+      ): void => {
+        void (async () => {
+          for (;;) {
+            const { done, value } = await r.read();
+            if (done) return;
+            onChunk(value);
+          }
+        })();
+      };
+      if (mode === 'pipe') {
+        pump(reader, (chunk) => this.postTo(parent.record.worker, { type: 'child-stdout', childPid, data: chunk }));
+        pump(errReader, (chunk) => this.postTo(parent.record.worker, { type: 'child-stderr', childPid, data: chunk }));
+      } else if (mode === 'inherit') {
+        // Forward straight to the parent's own stdio so interleaving with parent output is exact.
+        pump(reader, (chunk) => parent.stdio.pushStdout(chunk));
+        pump(errReader, (chunk) => parent.stdio.pushStderr(chunk));
+      } else {
+        routerCancel(reader);
+        routerCancel(errReader);
+      }
+
+      void spawned.exit.then((code) => {
+        const info = this.childParents.get(childPid);
+        this.childParents.delete(childPid);
+        if (info?.detached) return; // a detached child's exit still notifies, but the parent may be gone
+        this.postTo(parent.record.worker, { type: 'child-exit', childPid, code: code ?? null, signal: null });
+      });
+    } catch (err) {
+      this.postTo(parent.record.worker, { type: 'child-spawned', reqId, error: errorToJSON(err) });
+    }
+  }
+
+  /** Posts to a worker, swallowing "already terminated" so exit paths stay simple. */
+  private postTo(worker: WorkerLike | undefined, msg: KernelToWorker): void {
+    if (!worker) return;
+    try {
+      worker.postMessage(msg);
+    } catch {
+      // The process is gone; nothing to tell it.
+    }
+  }
+
   private finalizeProcess(
     entry: ManagedEntry,
     terminalStatus: 'exited' | 'killed' | 'crashed',
@@ -544,4 +658,29 @@ export class ProcessManager {
     }
     this.pool.dispose();
   }
+}
+
+/** Reads a `ReadableStream` to completion. */
+async function drain(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.byteLength;
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
+}
+
+/** Cancels a reader whose output is deliberately discarded (`stdio: 'ignore'`). */
+function routerCancel(reader: ReadableStreamDefaultReader<Uint8Array>): void {
+  void reader.cancel().catch(() => undefined);
 }

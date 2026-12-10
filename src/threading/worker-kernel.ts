@@ -11,6 +11,7 @@ import { runNode } from '../engine/node-runtime';
 import { BuiltinRegistry, registerCoreBuiltins } from '../engine/builtins';
 import type { ScriptEngine } from '../engine/script-engine';
 import { registerNodePolyfills, type PolyfillHost } from '../polyfills';
+import { ChildProcessRegistry } from '../polyfills/node/child_process';
 import { WorkerWatcherRegistry } from '../polyfills/node/fs-watch';
 import { NN_BUILD } from '../shared/build-info';
 import { NODE_EXEC_PATH } from '../shared/constants';
@@ -144,6 +145,8 @@ export class WorkerKernel {
    * `dispatch` can route `fs-events` frames to the right `FSWatcher` (S6.2 AC5).
    */
   readonly watchers = new WorkerWatcherRegistry(() => this.syncClient);
+  /** This process's children, so `child-*` frames reach their `ChildProcess` (S4.4). */
+  readonly children = new ChildProcessRegistry();
 
   constructor(scope: WorkerGlobalScopeLike, opts: WorkerKernelOptions = {}) {
     this.workerId = `w-${nextLocalWorkerSeq++}-${Math.random().toString(36).slice(2, 8)}`;
@@ -361,6 +364,7 @@ export class WorkerKernel {
       registry,
       post: (msg: unknown, transfer?: Transferable[]) => this.post(msg as never, transfer),
       watcherRegistry: this.watchers,
+      childRegistry: this.children,
     } as PolyfillHost;
     // `fs` needs the filesystem view and, for writes, the blocking channel. Both are attached per
     // `exec` (a pooled worker is reused for the next process), so they are resolved on every access
@@ -387,6 +391,18 @@ export class WorkerKernel {
         break;
       case 'signal':
         this.handleSignal(msg.signal);
+        break;
+      case 'child-spawned':
+        this.children.spawned(msg.reqId, msg.childPid);
+        break;
+      case 'child-stdout':
+        this.children.output(msg.childPid, 'stdout', msg.data);
+        break;
+      case 'child-stderr':
+        this.children.output(msg.childPid, 'stderr', msg.data);
+        break;
+      case 'child-exit':
+        this.children.exit(msg.childPid, msg.code, msg.signal);
         break;
       case 'fs-events':
         // `fs.watch` change batch for one of this process's watchers (S6.2 AC5).
