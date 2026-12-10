@@ -16,6 +16,7 @@
 import { systemError } from '../../shared/errors';
 import { Dirent, Stats, BigIntStats } from './fs-stats';
 import { fsConstants } from './fs-constants';
+import { createReadStream, createWriteStream, type ReadStreamOptions, type WriteStreamOptions } from './fs-streams';
 import { FsCore, type FsHost } from './fs-core';
 import {
   WATCHFILE_DEFAULT_INTERVAL_MS,
@@ -226,6 +227,10 @@ export function createFsBuiltin(host: FsHost, sharedWatchers?: WorkerWatcherRegi
     /** `opendirSync` returns a `Dir` whose iterator is added below. */
     opendirSync: (path: string) => makeDir(core, path),
 
+    /** `fs.createReadStream` (10 §4): 64 KiB chunks with `start`/`end` (inclusive) support. */
+    createReadStream: (path: string, opts?: ReadStreamOptions) => createReadStream(core, path, opts ?? {}),
+    /** `fs.createWriteStream` (10 §4): buffered appends through the `SyncChannel`. */
+    createWriteStream: (path: string, opts?: WriteStreamOptions) => createWriteStream(core, path, opts ?? {}),
     /**
      * `fs.watch`: change detection lives in the kernel (`WatchManager`), the `FSWatcher` here turns
      * the resulting `fs-events` frames into the documented `(eventType, filename)` callbacks.

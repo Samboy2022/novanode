@@ -13,6 +13,7 @@
 import { systemError } from '../../shared/errors';
 import type { FsCore } from './fs-core';
 import type { Stats, BigIntStats, Dirent } from './fs-stats';
+import { streamForHandle } from './fs-streams';
 
 /** `fs.promises.FileHandle`. */
 export class FileHandle {
@@ -80,6 +81,16 @@ export class FileHandle {
     if (this.closed) return;
     this.closed = true;
     this.core.closeSync(this.fd);
+  }
+
+  /** `handle.createReadStream()` (Node 22): streams from the handle's path. */
+  createReadStream(opts: Record<string, unknown> = {}): unknown {
+    return streamForHandle(this.core, this.path, 'read', opts);
+  }
+
+  /** `handle.createWriteStream()` (Node 22). */
+  createWriteStream(opts: Record<string, unknown> = {}): unknown {
+    return streamForHandle(this.core, this.path, 'write', opts);
   }
 
   /** `FileHandle` is async-disposable in Node 22 (`await using handle = …`). */
