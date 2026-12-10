@@ -24,6 +24,9 @@ import { createDnsBuiltin } from './node/dns';
 import { createEventsBuiltin } from './node/events';
 import { createAsyncHooks, createReadlineBuiltin, createReadlinePromises, createV8Builtin } from './node/extras';
 import { createFsBuiltin } from './node/fs';
+import { createHttpBuiltin, type HttpRegistry } from './node/http';
+import { createHttpsBuiltin } from './node/https';
+import { createNetBuiltin } from './node/net';
 import type { WorkerWatcherRegistry } from './node/fs-watch';
 import { fsConstants } from './node/fs-constants';
 import { createFsPromises } from './node/fs-promises';
@@ -73,6 +76,8 @@ export interface PolyfillHost {
   post?(msg: unknown, transfer?: Transferable[]): void;
   /** This process's child-process registry (the worker routes `child-*` frames to it). */
   childRegistry?: ChildProcessRegistry;
+  /** This process's HTTP servers and loopback clients (S7.1). The worker routes `server-listening` here. */
+  httpRegistry?: HttpRegistry;
   /**
    * This process's `fs.watch` registry. The worker owns it so the message router can deliver
    * `fs-events` frames; when absent, `fs` creates a private one (unit tests).
@@ -184,6 +189,9 @@ export function registerNodePolyfills(registry: BuiltinRegistry, host: PolyfillH
     .register('dns', () => createDnsBuiltin(false))
     .register('dns/promises', () => createDnsBuiltin(true))
     .register('events', () => events)
+    .register('http', () => createHttpBuiltin(host))
+    .register('https', () => createHttpsBuiltin(host))
+    .register('net', () => createNetBuiltin(host))
     .register('fs', getFs)
     .register('fs/promises', () => {
       getFs();
