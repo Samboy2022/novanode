@@ -9,13 +9,22 @@ type Cmd =
   | { cmd: 'torture'; sab: SharedArrayBuffer; stop: SharedArrayBuffer; files: number; id: number };
 
 let reader: SharedVFSReader | null = null;
+// A `vfs-remap` can arrive before the torture command creates the reader (the worker is spawned and
+// compactions start immediately). Dropping it would leave the reader on a retired buffer forever, so
+// remember the newest buffer instead and start from it.
+let pendingSab: SharedArrayBuffer | null = null;
 
 self.onmessage = async (e: MessageEvent<Cmd | { type: 'vfs-remap'; sab: SharedArrayBuffer; generation: number }>) => {
   const msg = e.data;
   if ('type' in msg) {
-    if (msg.type === 'vfs-remap' && reader) {
-      reader.remap(msg.sab);
-      self.postMessage({ ack: msg.generation });
+    if (msg.type === 'vfs-remap') {
+      if (reader) {
+        reader.remap(msg.sab);
+        self.postMessage({ ack: msg.generation });
+      } else {
+        pendingSab = msg.sab;
+        self.postMessage({ ack: msg.generation });
+      }
     }
     return;
   }
@@ -34,7 +43,7 @@ self.onmessage = async (e: MessageEvent<Cmd | { type: 'vfs-remap'; sab: SharedAr
     return;
   }
   // Torture: read random files until told to stop; yield between batches so vfs-remap arrives.
-  reader = new SharedVFSReader(msg.sab);
+  reader = new SharedVFSReader(pendingSab ?? msg.sab);
   const stop = new Int32Array(msg.stop);
   let reads = 0;
   let torn = 0;
