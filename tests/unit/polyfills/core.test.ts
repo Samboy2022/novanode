@@ -309,7 +309,8 @@ describe('S6.1 process, buffer, events, timers, util, console', () => {
     expect(registry.load('node:path')).toBe(registry.load('path'));
 
     // A builtin with no implementation at all → the registry's loud, named error.
-    expect(() => registry.load('node:http')).toThrow();
+    // (`node:http` was the example here until Phase 7 implemented it; `node:sqlite` has no polyfill.)
+    expect(() => registry.load('node:sqlite')).toThrow(expect.objectContaining({ code: 'ERR_NOT_SUPPORTED' }));
     // A deliberately unsupported builtin exists but throws on call (S6.6).
     const cluster = registry.load('node:cluster') as { fork: () => void };
     expect(typeof cluster.fork).toBe('function');
